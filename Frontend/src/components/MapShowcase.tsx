@@ -8,7 +8,7 @@ const VIETNAM_MARKERS: MapMarkerPoint[] = [
   {
     id: "hagiang",
     name: "Hà Giang",
-    province: "Hà Giang",
+    province: "Tuyên Quang",
     xPercent: 46,
     yPercent: 12,
     memoriesCount: 312,
@@ -52,7 +52,7 @@ const VIETNAM_MARKERS: MapMarkerPoint[] = [
   {
     id: "danang",
     name: "Đà Nẵng & Hội An",
-    province: "Đà Nẵng - Quảng Nam",
+    province: "Đà Nẵng",
     xPercent: 68,
     yPercent: 48,
     memoriesCount: 460,
@@ -74,7 +74,7 @@ const VIETNAM_MARKERS: MapMarkerPoint[] = [
   {
     id: "phuquoc",
     name: "Phú Quốc",
-    province: "Kiên Giang",
+    province: "An Giang",
     xPercent: 45,
     yPercent: 92,
     memoriesCount: 310,
@@ -84,12 +84,22 @@ const VIETNAM_MARKERS: MapMarkerPoint[] = [
   },
 ];
 
+const SVG_MARKER_COORDS: Record<string, { latitude: number; longitude: number }> = {
+  hagiang: { latitude: 22.8233, longitude: 104.9839 },
+  taxua: { latitude: 21.2858, longitude: 104.4608 },
+  hanoi: { latitude: 21.0285, longitude: 105.8542 },
+  ninhbinh: { latitude: 20.2506, longitude: 105.9048 },
+  danang: { latitude: 16.0544, longitude: 108.2022 },
+  dalat: { latitude: 11.9404, longitude: 108.4583 },
+  phuquoc: { latitude: 10.2899, longitude: 103.984 },
+};
+
 // Rich sample memories for MapLibre vector map clustering
 const SAMPLE_MAP_MARKERS: MemoryMapMarkerResponse[] = [
   {
     memoryId: "hg-1",
     title: "Đèo Mã Pí Lèng hùng vĩ",
-    provinceName: "Hà Giang",
+    provinceName: "Tuyên Quang",
     latitude: 22.8233,
     longitude: 104.9839,
     coverThumbnailUrl: "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=600&q=80",
@@ -99,7 +109,7 @@ const SAMPLE_MAP_MARKERS: MemoryMapMarkerResponse[] = [
   {
     memoryId: "hg-2",
     title: "Cột cờ Lũng Cú cực Bắc",
-    provinceName: "Hà Giang",
+    provinceName: "Tuyên Quang",
     latitude: 23.3619,
     longitude: 105.3184,
     coverThumbnailUrl: "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=600&q=80",
@@ -159,7 +169,7 @@ const SAMPLE_MAP_MARKERS: MemoryMapMarkerResponse[] = [
   {
     memoryId: "hue-1",
     title: "Đại Nội Huế & Cố đô di sản",
-    provinceName: "Thừa Thiên Huế",
+    provinceName: "TP. Huế",
     latitude: 16.4637,
     longitude: 107.5909,
     coverThumbnailUrl: "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=600&q=80",
@@ -179,7 +189,7 @@ const SAMPLE_MAP_MARKERS: MemoryMapMarkerResponse[] = [
   {
     memoryId: "ha-1",
     title: "Phố cổ đèn lồng Hội An",
-    provinceName: "Quảng Nam",
+    provinceName: "Đà Nẵng",
     latitude: 15.8801,
     longitude: 108.3380,
     coverThumbnailUrl: "https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=600&q=80",
@@ -229,7 +239,7 @@ const SAMPLE_MAP_MARKERS: MemoryMapMarkerResponse[] = [
   {
     memoryId: "pq-1",
     title: "Hoàng hôn ngũ sắc Bãi Sao",
-    provinceName: "Kiên Giang",
+    provinceName: "An Giang",
     latitude: 10.2899,
     longitude: 103.9840,
     coverThumbnailUrl: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=600&q=80",
@@ -259,6 +269,7 @@ export const MapShowcase: React.FC<MapShowcaseProps> = ({ onLocationSelect, newl
   const [activeVectorMarker, setActiveVectorMarker] = useState<MemoryMapMarkerResponse>(SAMPLE_MAP_MARKERS[2]);
   const [flyToCoords, setFlyToCoords] = useState<{ latitude: number; longitude: number; zoom?: number } | null>(null);
   const lastRequestIdRef = useRef<number>(0);
+  const hasBackendDataRef = useRef<boolean>(false);
 
   // Sync newly created memory to map markers and trigger camera flyTo
   useEffect(() => {
@@ -294,17 +305,22 @@ export const MapShowcase: React.FC<MapShowcaseProps> = ({ onLocationSelect, newl
     const requestId = ++lastRequestIdRef.current;
     try {
       const data = await memoryService.getMapMarkers(bbox);
-      if (requestId === lastRequestIdRef.current && data && data.length > 0) {
+      if (requestId !== lastRequestIdRef.current) return;
+      if (data && data.length > 0) {
+        hasBackendDataRef.current = true;
         setMapMarkers(data);
+      } else if (hasBackendDataRef.current) {
+        setMapMarkers([]);
       }
     } catch {
-      // Backend unavailable or empty; sample markers are retained
+      // Backend unavailable; sample/current markers are retained
     }
   }, []);
 
   // Fetch on initial mount with Vietnam bounding box
   useEffect(() => {
     let ignore = false;
+    const requestId = ++lastRequestIdRef.current;
     memoryService
       .getMapMarkers({
         minLng: 102.0,
@@ -313,8 +329,12 @@ export const MapShowcase: React.FC<MapShowcaseProps> = ({ onLocationSelect, newl
         maxLat: 24.0,
       })
       .then((data) => {
-        if (!ignore && data && data.length > 0) {
+        if (ignore || requestId !== lastRequestIdRef.current) return;
+        if (data && data.length > 0) {
+          hasBackendDataRef.current = true;
           setMapMarkers(data);
+        } else if (hasBackendDataRef.current) {
+          setMapMarkers([]);
         }
       })
       .catch(() => {
@@ -623,7 +643,13 @@ export const MapShowcase: React.FC<MapShowcaseProps> = ({ onLocationSelect, newl
 
                 <button
                   type="button"
-                  onClick={() => alert(`Chức năng ghim kỷ niệm tại ${activeSvgMarker.name} đang mở!`)}
+                  onClick={() => {
+                    const coords = SVG_MARKER_COORDS[activeSvgMarker.id] ?? {
+                      latitude: 21.0285,
+                      longitude: 105.8542,
+                    };
+                    onLocationSelect?.(coords);
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-neutral-800 active:scale-[0.98]"
                 >
                   <span>+ Thêm ảnh tại đây</span>

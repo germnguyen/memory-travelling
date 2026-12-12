@@ -22,8 +22,8 @@
 2. **Bảo Mật Nghiêm Ngặt Kỷ Niệm Riêng Tư (Strict Ephemeral Pre-signed URLs)**:
    * Ảnh/video của kỷ niệm `PRIVATE` được lưu trong Private Storage.
    * Backend sinh Pre-signed GET URL có thời hạn ngắn (15–30 phút) bằng thuật toán HMAC-SHA256 cục bộ (<0.1ms, zero network I/O tới MinIO).
-3. **Master Data 63 Tỉnh/Thành & Không Gian Địa Lý (PostGIS Spatial Indexing)**:
-   * Nạp sẵn danh mục 63 tỉnh/thành Việt Nam kèm toạ độ và ranh giới. Tự động liên kết địa danh phục vụ Bảng xếp hạng và thống kê chuẩn xác 100%.
+3. **Master Data 34 Tỉnh/Thành Sau Sáp Nhập & Không Gian Địa Lý (PostGIS Spatial Indexing)**:
+   * Nạp sẵn danh mục 34 tỉnh/thành Việt Nam sau sáp nhập hành chính 2025 kèm toạ độ trung tâm. Tự động liên kết địa danh phục vụ Bảng xếp hạng và thống kê chuẩn xác 100%.
 4. **Pipeline Xử Lý Media Tại Client**:
    * Trình duyệt tự đọc EXIF GPS từ ảnh để gợi ý điểm ghim tức thì.
    * Client tự nén ảnh thu nhỏ (thumbnail WebP) qua Canvas trước khi tải lên, server không cần gánh worker FFmpeg nặng.
@@ -35,22 +35,19 @@
 ---
 
 ## 3. Trạng Thái Hiện Tại (Current Status)
-* **Giai đoạn**: **Phase 1 — Project Foundation & Core Architecture** (ĐÃ HOÀN TẤT 100%)
-* **Lịch sử Commit trên nhánh `feature/foundation-core`**:
-  * `a42ebac`: `docs: add system design specification, SRS, and implementation plan`
-  * `9929f77`: `chore(infra): setup hybrid dev infrastructure with postgres, postgis, redis and minio` (Task 1)
-  * `414eced`: `feat(backend): configure PostgreSQL PostGIS datasource and spatial dialect` (Task 2)
-  * `5a94153`: `feat(backend): implement Province entity, repository, and seed 63 Vietnam provinces` (Task 3)
-  * `a4eeddc`: `feat(backend): implement core entities (User, Location, Memory, Media, Album) and spatial repositories` (Task 4)
-  * `45d47d3`: `feat(backend): implement MinIO storage service with presigned PUT and ephemeral GET urls` (Task 5)
-  * `7e21f13`: `feat(frontend): setup API client, storage direct-upload service, and synchronized domain models` (Task 6)
+* **Giai đoạn đã hoàn tất**: **Phase 1 – Phase 4 + Đồng Bộ 34 Tỉnh & Sửa Lỗi MapLibre**
+  * **Phase 1 — Foundation & Core Architecture**: Hạ tầng Hybrid Dev (Postgres/PostGIS, Redis, MinIO), entity lõi, `MinioStorageService`, API client.
+  * **Phase 2 — Authentication & JWT Security**: JWT Token Provider, Spring Security Filter Chain, `/api/v1/auth/{register,login,me}`, `AuthContext` & `AuthModal` trên Frontend.
+  * **Phase 3 — Spatial Queries, Memory API & MapLibre Clustering**: Truy vấn không gian PostGIS bounding-box, Memory CRUD & `/api/v1/memories/map`, bản đồ `MapLibreMap` gom cụm bằng `supercluster`, chống XSS popup & hủy request cũ.
+  * **Phase 4 — Client Media Pipeline & Create Memory Flow**: Đọc EXIF GPS và nén ảnh WebP thumbnail tại client, `CreateMemoryModal` upload trực tiếp lên MinIO, tự động `flyTo` và đồng bộ marker lên bản đồ.
+  * **Cập nhật gần nhất (2026-12-12)**:
+    * *Đồng bộ 34 tỉnh/thành sau sáp nhập*: Chuyển đổi master data từ 63 sang 34 tỉnh/thành tại Backend (`ProvinceDataSeeder`) và đồng bộ tên tỉnh trên Frontend (`MapShowcase`, `DestinationLeaderboard` — `Tuyên Quang`, `TP. Huế`, `Đà Nẵng`, `An Giang`).
+    * *Khắc phục MapLibre & `MapShowcase`*: Cấu hình `setWorkerUrl` cho Vite 8 (`maplibre-gl-worker.mjs?url`), fallback OSM raster khi style lỗi, theo dõi `hasBackendDataRef` để cập nhật `0 địa điểm` đúng khi viewport trống, và nối nút `+ Thêm ảnh tại đây` ở chế độ SVG tới `onLocationSelect`.
 
 ---
 
-## 4. Kế Hoạch Đầu Việc Cho Phiên Kế Tiếp (Next Phase)
-* **Chức năng tiếp theo**: **Phase 2 — Xác thực & Phân quyền (Authentication & JWT Security)**
-  * Nhánh mới: `feature/auth-jwt-security`
-  * [ ] Task 2.1: Triển khai JWT Token Provider & Spring Security Filter Chain.
-  * [ ] Task 2.2: API Đăng ký (`/api/v1/auth/register`) & Đăng nhập (`/api/v1/auth/login`).
-  * [ ] Task 2.3: API Lấy thông tin tài khoản hiện tại (`/api/v1/auth/me`).
-  * [ ] Task 2.4: Giao diện Đăng nhập / Đăng ký Modal trên Frontend & Lưu trữ Token an toàn.
+## 4. Kế Hoạch Đầu Việc Tiếp Theo (Next Steps)
+* **Chức năng tiếp theo**: **Phase 5 — Album, Chia Sẻ & Bảng Xếp Hạng Thực Tế**
+  * [ ] Kết nối `DestinationLeaderboard` với dữ liệu thống kê thực từ Backend theo 34 tỉnh/thành.
+  * [ ] Triển khai tính năng tạo Album, chia sẻ kỷ niệm qua `shareToken` (`UNLISTED`/`PUBLIC`).
+  * [ ] Kiểm thử tích hợp End-to-End (Backend + Frontend + MinIO + PostGIS).
