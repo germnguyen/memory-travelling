@@ -17,11 +17,19 @@ class ProvinceRepositoryTest {
 
     @Test
     void shouldFindProvinceByCodeAndHaveAllProvinces() {
-        assertThat(provinceRepository.count()).isEqualTo(63);
+        assertThat(provinceRepository.count()).isEqualTo(34);
         Optional<Province> hanoi = provinceRepository.findByCode("HA_NOI");
         assertThat(hanoi).isPresent();
         assertThat(hanoi.get().getName()).isEqualTo("Hà Nội");
         assertThat(hanoi.get().getRegion()).isEqualTo("Bắc");
+
+        Optional<Province> hue = provinceRepository.findByCode("HUE");
+        assertThat(hue).isPresent();
+        assertThat(hue.get().getName()).isEqualTo("TP. Huế");
+        assertThat(hue.get().getRegion()).isEqualTo("Trung");
+
+        assertThat(provinceRepository.findByCode("HA_GIANG")).isEmpty();
+        assertThat(provinceRepository.findByCode("THUA_THIEN_HUE")).isEmpty();
     }
 }
 
