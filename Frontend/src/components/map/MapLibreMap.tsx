@@ -4,10 +4,12 @@ import {
   Marker,
   NavigationControl,
   Popup,
+  setWorkerUrl,
   type StyleSpecification,
   type MapMouseEvent,
   type ErrorEvent,
 } from "maplibre-gl";
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useMapCluster, type MapClusterItem } from "../../hooks/useMapCluster";
 import type { ClusterProperties } from "supercluster";
@@ -172,6 +174,10 @@ export const MapLibreMap: React.FC<MapLibreMapProps> = ({
   useEffect(() => {
     if (!mapContainerRef.current) return;
 
+    if (typeof window !== "undefined") {
+      setWorkerUrl(maplibreWorkerUrl);
+    }
+
     let fallbackTriggered = false;
     const map = new Map({
       container: mapContainerRef.current,
@@ -195,14 +201,9 @@ export const MapLibreMap: React.FC<MapLibreMapProps> = ({
     });
 
     map.on("error", (e: ErrorEvent) => {
-      // Guard: only fall back if the style specification itself fails to load,
-      // ignoring non-fatal subresource warnings (sprites, glyphs, or single tiles)
-      const isFatalStyleError =
-        e.error &&
-        (e.error.message?.toLowerCase().includes("style") ||
-          e.error.message?.toLowerCase().includes("json"));
-
-      if (!fallbackTriggered && isFatalStyleError && !map.isStyleLoaded()) {
+      // Fall back to OSM raster style when the initial style fails to load
+      // (including generic network/fetch errors before style finishes loading)
+      if (!fallbackTriggered && e.error && !map.isStyleLoaded()) {
         fallbackTriggered = true;
         map.setStyle(OSM_FALLBACK_STYLE);
       }
