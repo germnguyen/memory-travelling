@@ -253,9 +253,16 @@ type MapMode = "maplibre" | "svg";
 export interface MapShowcaseProps {
   onLocationSelect?: (coords: { latitude: number; longitude: number }) => void;
   newlyCreatedMemory?: Memory | null;
+  externalFlyTo?: { latitude: number; longitude: number; zoom?: number } | null;
+  onOpenMemoryDetail?: (memoryId: string) => void;
 }
 
-export const MapShowcase: React.FC<MapShowcaseProps> = ({ onLocationSelect, newlyCreatedMemory }) => {
+export const MapShowcase: React.FC<MapShowcaseProps> = ({
+  onLocationSelect,
+  newlyCreatedMemory,
+  externalFlyTo,
+  onOpenMemoryDetail,
+}) => {
   // Mode selection: MapLibre Vector Map vs Artistic SVG Map
   const [mapMode, setMapMode] = useState<MapMode>("maplibre");
 
@@ -278,10 +285,18 @@ export const MapShowcase: React.FC<MapShowcaseProps> = ({ onLocationSelect, newl
         memoryId: newlyCreatedMemory.id,
         locationId: newlyCreatedMemory.location.id || `loc-${newlyCreatedMemory.id}`,
         title: newlyCreatedMemory.title,
-        provinceName: newlyCreatedMemory.location.province?.name || newlyCreatedMemory.location.name || "Việt Nam",
+        provinceName:
+          newlyCreatedMemory.location.provinceName ||
+          newlyCreatedMemory.location.province?.name ||
+          newlyCreatedMemory.location.name ||
+          "Việt Nam",
         latitude: newlyCreatedMemory.location.latitude,
         longitude: newlyCreatedMemory.location.longitude,
-        coverThumbnailUrl: newlyCreatedMemory.mediaList?.[0]?.downloadUrl || newlyCreatedMemory.mediaList?.[0]?.thumbnailKey || "",
+        coverThumbnailUrl:
+          newlyCreatedMemory.mediaList?.[0]?.thumbnailDownloadUrl ||
+          newlyCreatedMemory.mediaList?.[0]?.downloadUrl ||
+          newlyCreatedMemory.mediaList?.[0]?.thumbnailKey ||
+          "",
         coverStorageKey: newlyCreatedMemory.mediaList?.[0]?.thumbnailKey || newlyCreatedMemory.mediaList?.[0]?.storageKey || "",
         visitedAt: newlyCreatedMemory.visitedAt,
         visibility: newlyCreatedMemory.visibility,
@@ -299,6 +314,16 @@ export const MapShowcase: React.FC<MapShowcaseProps> = ({ onLocationSelect, newl
       });
     }
   }, [newlyCreatedMemory]);
+
+  // Sync external flyTo requests (e.g., clicking a province on Leaderboard)
+  useEffect(() => {
+    if (externalFlyTo) {
+      queueMicrotask(() => {
+        setMapMode("maplibre");
+        setFlyToCoords(externalFlyTo);
+      });
+    }
+  }, [externalFlyTo]);
 
   // Load backend markers or fallback with request tracking to avoid race conditions
   const fetchMarkersInBounds = useCallback(async (bbox: BoundingBoxQuery) => {
@@ -586,19 +611,31 @@ export const MapShowcase: React.FC<MapShowcaseProps> = ({ onLocationSelect, newl
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    const lat = selectedCoords?.latitude ?? activeVectorMarker.latitude;
-                    const lng = selectedCoords?.longitude ?? activeVectorMarker.longitude;
-                    if (onLocationSelect) {
-                      onLocationSelect({ latitude: lat, longitude: lng });
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-neutral-800 active:scale-[0.98]"
-                >
-                  <span>+ Ghim kỷ niệm tại đây</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {onOpenMemoryDetail && /^[0-9a-f]{8}-/i.test(activeVectorMarker.memoryId) && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenMemoryDetail(activeVectorMarker.memoryId)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-4 py-2.5 text-xs font-bold text-neutral-800 transition hover:bg-neutral-50 active:scale-[0.98]"
+                    >
+                      <span>🔍 Xem chi tiết & Chia sẻ</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const lat = selectedCoords?.latitude ?? activeVectorMarker.latitude;
+                      const lng = selectedCoords?.longitude ?? activeVectorMarker.longitude;
+                      if (onLocationSelect) {
+                        onLocationSelect({ latitude: lat, longitude: lng });
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-neutral-800 active:scale-[0.98]"
+                  >
+                    <span>+ Ghim kỷ niệm tại đây</span>
+                  </button>
+                </div>
               </div>
             </div>
           ) : (

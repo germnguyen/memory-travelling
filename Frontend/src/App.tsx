@@ -17,6 +17,8 @@ const MainLayout: React.FC = () => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedCoords, setSelectedCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [newlyCreatedMemory, setNewlyCreatedMemory] = useState<Memory | null>(null);
+  const [leaderboardRefreshKey, setLeaderboardRefreshKey] = useState(0);
+  const [mapFlyTo, setMapFlyTo] = useState<{ latitude: number; longitude: number; zoom?: number } | null>(null);
   const [showIntro, setShowIntro] = useState<boolean>(() => {
     // Force show if URL has ?intro
     if (typeof window !== "undefined" && window.location.search.includes("intro")) {
@@ -161,10 +163,20 @@ const MainLayout: React.FC = () => {
             setIsCreateModalOpen(true);
           }}
           newlyCreatedMemory={newlyCreatedMemory}
+          externalFlyTo={mapFlyTo}
         />
 
         {/* Destination Leaderboard / Voting */}
-        <DestinationLeaderboard />
+        <DestinationLeaderboard
+          refreshTrigger={leaderboardRefreshKey}
+          onProvinceSelect={(coords) => {
+            setMapFlyTo({ latitude: coords.latitude, longitude: coords.longitude, zoom: 9 });
+            const mapElem = document.getElementById("map");
+            if (mapElem) {
+              mapElem.scrollIntoView({ behavior: "smooth" });
+            }
+          }}
+        />
       </main>
 
       {/* Footer */}
@@ -185,6 +197,7 @@ const MainLayout: React.FC = () => {
           setIsCreateModalOpen(false);
           setSelectedCoords(null);
           setNewlyCreatedMemory(createdMemory);
+          setLeaderboardRefreshKey((prev) => prev + 1);
           const mapElem = document.getElementById("map");
           if (mapElem) {
             mapElem.scrollIntoView({ behavior: "smooth" });

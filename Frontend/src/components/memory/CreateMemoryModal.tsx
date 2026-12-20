@@ -2,9 +2,10 @@ import React, { useState, useEffect, useRef, useCallback, type ChangeEvent, type
 import { useAuth } from "../../context/AuthContext";
 import { storageService } from "../../services/storageService";
 import { memoryService, type CreateMediaPayload } from "../../services/memoryService";
+import { provinceService } from "../../services/provinceService";
 import { extractGpsFromImage } from "../../utils/exifExtractor";
 import { createWebpThumbnail, type CompressedThumbnail } from "../../utils/canvasImageCompressor";
-import type { Visibility, Memory } from "../../types";
+import type { Visibility, Memory, Province } from "../../types";
 
 export interface CreateMemoryModalProps {
   isOpen: boolean;
@@ -39,6 +40,8 @@ export const CreateMemoryModal: React.FC<CreateMemoryModalProps> = ({
   const [description, setDescription] = useState("");
   const [visitedAt, setVisitedAt] = useState(() => new Date().toISOString().split("T")[0]);
   const [locationName, setLocationName] = useState("");
+  const [provinces, setProvinces] = useState<Province[]>([]);
+  const [selectedProvinceId, setSelectedProvinceId] = useState<string>("");
   const [latitude, setLatitude] = useState<string>(() =>
     initialCoords ? initialCoords.latitude.toFixed(6) : ""
   );
@@ -72,6 +75,7 @@ export const CreateMemoryModal: React.FC<CreateMemoryModalProps> = ({
     setDescription("");
     setVisitedAt(new Date().toISOString().split("T")[0]);
     setLocationName("");
+    setSelectedProvinceId("");
     setLatitude(initialCoords ? initialCoords.latitude.toFixed(6) : "");
     setLongitude(initialCoords ? initialCoords.longitude.toFixed(6) : "");
     setVisibility("PUBLIC");
@@ -86,6 +90,17 @@ export const CreateMemoryModal: React.FC<CreateMemoryModalProps> = ({
     resetForm();
     onClose();
   }, [isSubmitting, onClose, resetForm]);
+
+  useEffect(() => {
+    if (isOpen && provinces.length === 0) {
+      provinceService
+        .getProvinces()
+        .then((list) => setProvinces(list))
+        .catch(() => {
+          // Backend optional fallback
+        });
+    }
+  }, [isOpen, provinces.length]);
 
   // When initialCoords changes or modal opens with initialCoords, prefill coords
   useEffect(() => {
@@ -352,6 +367,7 @@ export const CreateMemoryModal: React.FC<CreateMemoryModalProps> = ({
         visitedAt,
         visibility,
         locationName: locationName.trim(),
+        provinceId: selectedProvinceId ? parseInt(selectedProvinceId, 10) : undefined,
         latitude: parseFloat(latitude),
         longitude: parseFloat(longitude),
         mediaList,
@@ -610,6 +626,26 @@ export const CreateMemoryModal: React.FC<CreateMemoryModalProps> = ({
                   <p className="mt-1 text-xs text-red-400">{fieldErrors.visitedAt}</p>
                 )}
               </div>
+            </div>
+
+            {/* Province Selector (34 merged provinces) */}
+            <div>
+              <label className="block text-xs font-medium text-white/80 mb-1">
+                Tỉnh / Thành phố (34 đơn vị hành chính)
+              </label>
+              <select
+                value={selectedProvinceId}
+                onChange={(e) => setSelectedProvinceId(e.target.value)}
+                disabled={isSubmitting}
+                className="w-full rounded-xl bg-[#1a1a1a] border border-white/10 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#ff4d1a] focus:ring-1 focus:ring-[#ff4d1a] transition"
+              >
+                <option value="">Tự động nhận diện theo toạ độ GPS</option>
+                {provinces.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} (Miền {p.region})
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Coordinates: Latitude & Longitude */}
