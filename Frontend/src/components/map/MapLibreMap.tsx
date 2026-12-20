@@ -5,6 +5,7 @@ import {
   NavigationControl,
   Popup,
   setWorkerUrl,
+  type GeoJSONSource,
   type StyleSpecification,
   type MapMouseEvent,
   type ErrorEvent,
@@ -12,8 +13,42 @@ import {
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useMapCluster, type MapClusterItem } from "../../hooks/useMapCluster";
+import { VIETNAM_34_PROVINCES_GEOJSON } from "../../data/vietnam34ProvincesGeoJson";
 import type { ClusterProperties } from "supercluster";
 import type { MemoryMapMarkerResponse } from "../../types";
+
+export type MapViewLayer = "markers" | "provinces";
+
+export interface ProvinceLayerStat {
+  provinceId?: number;
+  code: string;
+  name?: string;
+  votesCount: number;
+  publicMemoriesCount?: number;
+  votedByCurrentUser?: boolean;
+}
+
+const SOVEREIGNTY_ARCHIPELAGOS = [
+  {
+    id: "hoang-sa",
+    label: "Quần đảo Hoàng Sa (Đà Nẵng)",
+    provinceCode: "DA_NANG",
+    lng: 112.0,
+    lat: 16.5,
+  },
+  {
+    id: "truong-sa",
+    label: "Quần đảo Trường Sa (Khánh Hòa)",
+    provinceCode: "KHANH_HOA",
+    lng: 114.2,
+    lat: 10.5,
+  },
+] as const;
+
+const PROVINCES_SOURCE_ID = "vietnam-provinces";
+const PROVINCES_FILL_LAYER_ID = "vietnam-provinces-fill";
+const PROVINCES_OUTLINE_LAYER_ID = "vietnam-provinces-outline";
+const PROVINCES_SELECTED_LAYER_ID = "vietnam-provinces-selected";
 
 export interface MapLibreMapProps {
   markers?: MemoryMapMarkerResponse[];
@@ -30,11 +65,15 @@ export interface MapLibreMapProps {
   className?: string;
   onMarkerClick?: (marker: MemoryMapMarkerResponse) => void;
   flyToCoords?: { latitude: number; longitude: number; zoom?: number } | null;
+  viewLayer?: MapViewLayer;
+  provinces?: ProvinceLayerStat[];
+  selectedProvinceCode?: string | null;
+  onProvinceSelect?: (provinceCode: string) => void;
 }
 
-// Vietnam Center and Bounds
-const VIETNAM_CENTER: [number, number] = [106.5, 16.0];
-const VIETNAM_ZOOM = 5.5;
+// Vietnam Center and Bounds (covering mainland + Hoang Sa & Truong Sa archipelagos)
+const VIETNAM_CENTER: [number, number] = [107.8, 15.8];
+const VIETNAM_ZOOM = 5.0;
 const VIETNAM_MAX_BOUNDS: [[number, number], [number, number]] = [
   [95.0, 6.0],
   [118.0, 25.0],
@@ -84,6 +123,24 @@ function isSafeImageUrl(url?: string): boolean {
   }
 }
 
+function buildProvincesGeoJsonWithVotes(provinces?: ProvinceLayerStat[]) {
+  const votesByCode: Record<string, number> = Object.create(null) as Record<string, number>;
+  provinces?.forEach((province) => {
+    votesByCode[province.code] = province.votesCount;
+  });
+
+  return {
+    type: "FeatureCollection" as const,
+    features: VIETNAM_34_PROVINCES_GEOJSON.features.map((feature) => ({
+      ...feature,
+      properties: {
+        ...feature.properties,
+        votesCount: votesByCode[feature.properties.code] ?? 0,
+      },
+    })),
+  };
+}
+
 export const MapLibreMap: React.FC<MapLibreMapProps> = ({
   markers,
   initialMarkers = [],
@@ -94,11 +151,16 @@ export const MapLibreMap: React.FC<MapLibreMapProps> = ({
   className = "w-full h-full min-h-[460px]",
   onMarkerClick,
   flyToCoords,
+  viewLayer = "markers",
+  provinces,
+  selectedProvinceCode = null,
+  onProvinceSelect,
 }) => {
   const effectiveMarkers = markers ?? initialMarkers;
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
   const activeMarkersRef = useRef<Marker[]>([]);
+  const sovereigntyMarkersRef = useRef<Marker[]>([]);
   const selectedPinMarkerRef = useRef<Marker | null>(null);
   const activePopupRef = useRef<Popup | null>(null);
   const boundsTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -170,6 +232,92 @@ export const MapLibreMap: React.FC<MapLibreMapProps> = ({
     isPinModeRef.current = isPinMode;
   }, [isPinMode]);
 
+  const viewLayerRef = useRef<MapViewLayer>(viewLayer);
+  const provincesRef = useRef<ProvinceLayerStat[] | undefined>(provinces);
+  const selectedProvinceCodeRef = useRef<string | null | undefined>(selectedProvinceCode);
+  const onProvinceSelectRef = useRef(onProvinceSelect);
+  useEffect(() => {
+    onProvinceSelectRef.current = onProvinceSelect;
+  }, [onProvinceSelect]);
+
+  const syncProvinceLayers = useCallback((map: Map) => {
+    const data = buildProvincesGeoJsonWithVotes(provincesRef.current);
+    const visibility = viewLayerRef.current === "provinces" ? "visible" : "none";
+    const selectedCode = selectedProvinceCodeRef.current ?? "";
+
+    const existingSource = map.getSource(PROVINCES_SOURCE_ID) as GeoJSONSource | undefined;
+    if (!existingSource) {
+      map.addSource(PROVINCES_SOURCE_ID, {
+        type: "geojson",
+        data: data as unknown as GeoJSON.FeatureCollection,
+      });
+    } else if (typeof existingSource.setData === "function") {
+      existingSource.setData(data as unknown as GeoJSON.FeatureCollection);
+    }
+
+    if (!map.getLayer(PROVINCES_FILL_LAYER_ID)) {
+      map.addLayer({
+        id: PROVINCES_FILL_LAYER_ID,
+        type: "fill",
+        source: PROVINCES_SOURCE_ID,
+        layout: { visibility },
+        paint: {
+          "fill-color": [
+            "step",
+            ["coalesce", ["get", "votesCount"], 0],
+            "#CBD5E1",
+            1,
+            "#FDE047",
+            3,
+            "#FB923C",
+            6,
+            "#DC2626",
+          ],
+          "fill-opacity": 0.65,
+        },
+      });
+    }
+
+    if (!map.getLayer(PROVINCES_OUTLINE_LAYER_ID)) {
+      map.addLayer({
+        id: PROVINCES_OUTLINE_LAYER_ID,
+        type: "line",
+        source: PROVINCES_SOURCE_ID,
+        layout: { visibility },
+        paint: {
+          "line-color": "#FFFFFF",
+          "line-width": 1.25,
+          "line-opacity": 0.9,
+        },
+      });
+    }
+
+    if (!map.getLayer(PROVINCES_SELECTED_LAYER_ID)) {
+      map.addLayer({
+        id: PROVINCES_SELECTED_LAYER_ID,
+        type: "line",
+        source: PROVINCES_SOURCE_ID,
+        filter: ["==", ["get", "code"], selectedCode],
+        layout: { visibility },
+        paint: {
+          "line-color": "#0F172A",
+          "line-width": 2.75,
+        },
+      });
+    } else {
+      map.setFilter(PROVINCES_SELECTED_LAYER_ID, ["==", ["get", "code"], selectedCode]);
+    }
+
+    map.setLayoutProperty(PROVINCES_FILL_LAYER_ID, "visibility", visibility);
+    map.setLayoutProperty(PROVINCES_OUTLINE_LAYER_ID, "visibility", visibility);
+    map.setLayoutProperty(PROVINCES_SELECTED_LAYER_ID, "visibility", visibility);
+  }, []);
+
+  const syncProvinceLayersRef = useRef(syncProvinceLayers);
+  useEffect(() => {
+    syncProvinceLayersRef.current = syncProvinceLayers;
+  }, [syncProvinceLayers]);
+
   // Initialize Map
   useEffect(() => {
     if (!mapContainerRef.current) return;
@@ -197,7 +345,12 @@ export const MapLibreMap: React.FC<MapLibreMapProps> = ({
 
     map.on("load", () => {
       setIsMapLoaded(true);
+      syncProvinceLayersRef.current(map);
       reportBoundsChangeRef.current();
+    });
+
+    map.on("style.load", () => {
+      syncProvinceLayersRef.current(map);
     });
 
     map.on("error", (e: ErrorEvent) => {
@@ -217,12 +370,49 @@ export const MapLibreMap: React.FC<MapLibreMapProps> = ({
       reportBoundsChangeRef.current();
     });
 
-    // Guard onLocationSelect: only trigger when isPinMode is active
+    // Guard onLocationSelect: isPinMode takes precedence over province selection
     map.on("click", (e: MapMouseEvent) => {
-      if (!isPinModeRef.current) return;
-      const coords = { latitude: e.lngLat.lat, longitude: e.lngLat.lng };
-      if (onLocationSelectRef.current) {
-        onLocationSelectRef.current(coords);
+      if (isPinModeRef.current) {
+        const coords = { latitude: e.lngLat.lat, longitude: e.lngLat.lng };
+        if (onLocationSelectRef.current) {
+          onLocationSelectRef.current(coords);
+        }
+        return;
+      }
+
+      if (
+        viewLayerRef.current === "provinces" &&
+        e.point &&
+        typeof map.queryRenderedFeatures === "function" &&
+        map.getLayer(PROVINCES_FILL_LAYER_ID)
+      ) {
+        const features = map.queryRenderedFeatures(e.point, {
+          layers: [PROVINCES_FILL_LAYER_ID],
+        });
+        const provinceCode = features?.[0]?.properties?.code;
+        if (typeof provinceCode === "string" && provinceCode) {
+          onProvinceSelectRef.current?.(provinceCode);
+        }
+      }
+    });
+
+    map.on("mousemove", (e: MapMouseEvent) => {
+      if (isPinModeRef.current) {
+        map.getCanvas().style.cursor = "crosshair";
+        return;
+      }
+      if (
+        viewLayerRef.current === "provinces" &&
+        e.point &&
+        typeof map.queryRenderedFeatures === "function" &&
+        map.getLayer(PROVINCES_FILL_LAYER_ID)
+      ) {
+        const features = map.queryRenderedFeatures(e.point, {
+          layers: [PROVINCES_FILL_LAYER_ID],
+        });
+        map.getCanvas().style.cursor = features.length > 0 ? "pointer" : "";
+      } else {
+        map.getCanvas().style.cursor = "";
       }
     });
 
@@ -243,10 +433,68 @@ export const MapLibreMap: React.FC<MapLibreMapProps> = ({
         activePopupRef.current.remove();
         activePopupRef.current = null;
       }
+      sovereigntyMarkersRef.current.forEach((marker) => marker.remove());
+      sovereigntyMarkersRef.current = [];
       map.remove();
       mapRef.current = null;
     };
   }, []);
+
+  // Sync province choropleth layer data, visibility, and active border
+  useEffect(() => {
+    viewLayerRef.current = viewLayer;
+    provincesRef.current = provinces;
+    selectedProvinceCodeRef.current = selectedProvinceCode;
+    const map = mapRef.current;
+    if (!map || !isMapLoaded) return;
+    syncProvinceLayers(map);
+  }, [viewLayer, provinces, selectedProvinceCode, isMapLoaded, syncProvinceLayers]);
+
+  // Render Hoang Sa & Truong Sa sovereignty archipelago labels in both view modes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !isMapLoaded) return;
+
+    sovereigntyMarkersRef.current.forEach((marker) => marker.remove());
+    sovereigntyMarkersRef.current = [];
+
+    SOVEREIGNTY_ARCHIPELAGOS.forEach((arch) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.setAttribute("aria-label", arch.label);
+      btn.dataset.archipelagoId = arch.id;
+      btn.dataset.provinceCode = arch.provinceCode;
+      btn.className =
+        "flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-slate-800 border border-sky-200 shadow-sm hover:bg-sky-50 hover:border-sky-400 transition-colors cursor-pointer whitespace-nowrap";
+
+      const dot = document.createElement("span");
+      dot.className = "w-2 h-2 rounded-full bg-sky-500 shrink-0";
+      const text = document.createElement("span");
+      text.textContent = arch.label;
+
+      btn.appendChild(dot);
+      btn.appendChild(text);
+
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (isPinModeRef.current) {
+          onLocationSelectRef.current?.({ latitude: arch.lat, longitude: arch.lng });
+          return;
+        }
+        onProvinceSelectRef.current?.(arch.provinceCode);
+      });
+
+      const marker = new Marker({ element: btn, anchor: "center" })
+        .setLngLat([arch.lng, arch.lat])
+        .addTo(map);
+      sovereigntyMarkersRef.current.push(marker);
+    });
+
+    return () => {
+      sovereigntyMarkersRef.current.forEach((marker) => marker.remove());
+      sovereigntyMarkersRef.current = [];
+    };
+  }, [isMapLoaded]);
 
   // Update cursor based on pinMode
   useEffect(() => {
@@ -313,6 +561,8 @@ export const MapLibreMap: React.FC<MapLibreMapProps> = ({
     // Clear existing markers
     activeMarkersRef.current.forEach((marker) => marker.remove());
     activeMarkersRef.current = [];
+
+    if (viewLayer === "provinces") return;
 
     // Add new markers from supercluster output
     clusters.forEach((feature) => {
@@ -467,12 +717,37 @@ export const MapLibreMap: React.FC<MapLibreMapProps> = ({
         activeMarkersRef.current.push(marker);
       }
     });
-  }, [clusters, isMapLoaded, getClusterExpansionZoom, onMarkerClick]);
+  }, [clusters, viewLayer, isMapLoaded, getClusterExpansionZoom, onMarkerClick]);
 
   return (
     <div className={`relative overflow-hidden rounded-2xl ${className}`}>
       {/* MapLibre WebGL Canvas Container */}
       <div ref={mapContainerRef} className="w-full h-full min-h-[460px]" />
+
+      {/* Province Vote Choropleth Legend */}
+      {viewLayer === "provinces" && (
+        <div className="absolute bottom-3 left-3 z-10 bg-white/95 backdrop-blur rounded-xl border border-slate-200 px-3 py-2 shadow-sm text-[11px] text-slate-700 pointer-events-none">
+          <div className="font-semibold text-slate-900 mb-1.5">Lượt vote cộng đồng</div>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-sm bg-[#CBD5E1] border border-slate-300" />
+              0 vote
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-sm bg-[#FDE047] border border-amber-300" />
+              1–2 vote
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-sm bg-[#FB923C] border border-orange-400" />
+              3–5 vote
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-sm bg-[#DC2626] border border-red-700" />
+              6+ vote
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Pin Mode Overlay Indicator */}
       {isPinMode && (
