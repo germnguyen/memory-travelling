@@ -7,9 +7,9 @@ import com.travelling.memory.dto.memory.MemoryDetailResponse.LocationResponse;
 import com.travelling.memory.exception.ResourceNotFoundException;
 import com.travelling.memory.repository.LocationRepository;
 import com.travelling.memory.repository.MemoryRepository;
-import com.travelling.memory.repository.ProvinceRepository;
 import com.travelling.memory.repository.UserRepository;
 import com.travelling.memory.service.MemoryService;
+import com.travelling.memory.service.ProvinceService;
 import com.travelling.memory.service.StorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,9 +35,9 @@ public class MemoryServiceImpl implements MemoryService {
 
     private final MemoryRepository memoryRepository;
     private final LocationRepository locationRepository;
-    private final ProvinceRepository provinceRepository;
     private final UserRepository userRepository;
     private final StorageService storageService;
+    private final ProvinceService provinceService;
 
     private final GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
 
@@ -49,10 +49,11 @@ public class MemoryServiceImpl implements MemoryService {
 
         Point coordinates = geometryFactory.createPoint(new Coordinate(request.getLongitude(), request.getLatitude()));
 
-        Province province = null;
-        if (request.getProvinceId() != null) {
-            province = provinceRepository.findById(request.getProvinceId()).orElse(null);
-        }
+        Province province = provinceService.resolveProvince(
+                request.getProvinceId(),
+                request.getLatitude(),
+                request.getLongitude()
+        );
 
         Location location = Location.builder()
                 .name(request.getLocationName())
@@ -97,6 +98,9 @@ public class MemoryServiceImpl implements MemoryService {
         }
 
         Memory savedMemory = memoryRepository.save(memory);
+        if (savedMemory.getVisibility() == Visibility.PUBLIC) {
+            provinceService.evictLeaderboardCache();
+        }
         log.info("Created memory with id: {} for user: {}", savedMemory.getId(), userId);
 
         return mapToDetailResponse(savedMemory);

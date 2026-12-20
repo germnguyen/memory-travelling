@@ -85,13 +85,17 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/login",
-                                "/api/v1/provinces/**",
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html"
                         ).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/provinces/*/vote").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/provinces/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/memories/me").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/memories/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/memories/**").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/memories/**").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/memories/**").authenticated()
                         .requestMatchers("/api/v1/storage/**").authenticated()
                         .anyRequest().authenticated()
                 )
