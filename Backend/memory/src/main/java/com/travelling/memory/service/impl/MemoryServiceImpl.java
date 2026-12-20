@@ -2,8 +2,6 @@ package com.travelling.memory.service.impl;
 
 import com.travelling.memory.domain.*;
 import com.travelling.memory.dto.memory.*;
-import com.travelling.memory.dto.memory.MemoryDetailResponse.MediaResponse;
-import com.travelling.memory.dto.memory.MemoryDetailResponse.LocationResponse;
 import com.travelling.memory.exception.ResourceNotFoundException;
 import com.travelling.memory.repository.AlbumRepository;
 import com.travelling.memory.repository.LocationRepository;
@@ -40,6 +38,7 @@ public class MemoryServiceImpl implements MemoryService {
     private final UserRepository userRepository;
     private final StorageService storageService;
     private final ProvinceService provinceService;
+    private final MemoryMapper memoryMapper;
 
     private final GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
 
@@ -309,63 +308,6 @@ public class MemoryServiceImpl implements MemoryService {
     }
 
     private MemoryDetailResponse mapToDetailResponse(Memory memory) {
-        Location loc = memory.getLocation();
-        MemoryDetailResponse.LocationResponse locationResponse = null;
-        if (loc != null) {
-            locationResponse = MemoryDetailResponse.LocationResponse.builder()
-                    .id(loc.getId())
-                    .name(loc.getName())
-                    .latitude(loc.getCoordinates() != null ? loc.getCoordinates().getY() : null)
-                    .longitude(loc.getCoordinates() != null ? loc.getCoordinates().getX() : null)
-                    .provinceId(loc.getProvince() != null ? loc.getProvince().getId() : null)
-                    .provinceName(loc.getProvince() != null ? loc.getProvince().getName() : null)
-                    .district(loc.getDistrict())
-                    .commune(loc.getCommune())
-                    .build();
-        }
-
-        List<MediaResponse> mediaResponses = new ArrayList<>();
-        if (memory.getMediaList() != null) {
-            for (Media m : memory.getMediaList()) {
-                String downloadUrl = null;
-                if (m.getStorageKey() != null && !m.getStorageKey().isBlank()) {
-                    downloadUrl = storageService.generatePresignedDownloadUrl(m.getStorageKey(), PRESIGNED_URL_TTL);
-                }
-
-                String thumbUrl = null;
-                if (m.getThumbnailKey() != null && !m.getThumbnailKey().isBlank()) {
-                    thumbUrl = storageService.generatePresignedDownloadUrl(m.getThumbnailKey(), PRESIGNED_URL_TTL);
-                }
-
-                mediaResponses.add(MediaResponse.builder()
-                        .id(m.getId())
-                        .mediaType(m.getMediaType())
-                        .storageKey(m.getStorageKey())
-                        .thumbnailKey(m.getThumbnailKey())
-                        .downloadUrl(downloadUrl)
-                        .thumbnailDownloadUrl(thumbUrl)
-                        .fileSize(m.getFileSize())
-                        .width(m.getWidth())
-                        .height(m.getHeight())
-                        .durationSeconds(m.getDurationSeconds())
-                        .orderIndex(m.getOrderIndex())
-                        .createdAt(m.getCreatedAt())
-                        .build());
-            }
-        }
-
-        return MemoryDetailResponse.builder()
-                .id(memory.getId())
-                .userId(memory.getUser().getId())
-                .title(memory.getTitle())
-                .description(memory.getDescription())
-                .visitedAt(memory.getVisitedAt())
-                .visibility(memory.getVisibility())
-                .shareToken(memory.getShareToken())
-                .location(locationResponse)
-                .mediaList(mediaResponses)
-                .createdAt(memory.getCreatedAt())
-                .updatedAt(memory.getUpdatedAt())
-                .build();
+        return memoryMapper.toDetailResponse(memory);
     }
 }

@@ -41,6 +41,9 @@ public class Album {
     @Builder.Default
     private Visibility visibility = Visibility.PRIVATE;
 
+    @Column(length = 64, unique = true, name = "share_token")
+    private String shareToken;
+
     @ManyToMany
     @JoinTable(
         name = "album_memories",
