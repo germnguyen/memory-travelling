@@ -116,7 +116,13 @@ describe("DestinationLeaderboard", () => {
     });
 
     const onProvinceSelect = vi.fn();
-    render(<DestinationLeaderboard onProvinceSelect={onProvinceSelect} />);
+    const onVoteChanged = vi.fn();
+    render(
+      <DestinationLeaderboard
+        onProvinceSelect={onProvinceSelect}
+        onVoteChanged={onVoteChanged}
+      />
+    );
 
     await waitFor(() => {
       expect(screen.getByText("Sơn La")).toBeTruthy();
@@ -126,11 +132,13 @@ describe("DestinationLeaderboard", () => {
 
     await waitFor(() => {
       expect(mockToggleVote).toHaveBeenCalledWith(6);
+      expect(onVoteChanged).toHaveBeenCalledTimes(1);
       expect(screen.getByText("26")).toBeTruthy();
     });
 
     fireEvent.click(screen.getByText("Sơn La"));
     expect(onProvinceSelect).toHaveBeenCalledWith({
+      code: "SON_LA",
       latitude: 21.3283,
       longitude: 103.9144,
       name: "Sơn La",

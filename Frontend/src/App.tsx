@@ -39,12 +39,22 @@ const MainLayout: React.FC = () => {
   const initialLinks = parseInitialDeepLinks();
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [selectedCoords, setSelectedCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [selectedCoords, setSelectedCoords] = useState<{
+    latitude: number;
+    longitude: number;
+    provinceId?: number;
+  } | null>(null);
   const [newlyCreatedMemory, setNewlyCreatedMemory] = useState<Memory | null>(null);
   const [updatedMemory, setUpdatedMemory] = useState<Memory | null>(null);
   const [deletedMemoryId, setDeletedMemoryId] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [mapFlyTo, setMapFlyTo] = useState<{ latitude: number; longitude: number; zoom?: number } | null>(null);
+  const [selectedProvinceRequest, setSelectedProvinceRequest] = useState<{
+    code: string;
+    latitude: number;
+    longitude: number;
+    timestamp: number;
+  } | null>(null);
 
   const [memoryDetailState, setMemoryDetailState] = useState<{
     isOpen: boolean;
@@ -198,7 +208,7 @@ const MainLayout: React.FC = () => {
         />
 
         <MapShowcase
-          onLocationSelect={(coords: { latitude: number; longitude: number }) => {
+          onLocationSelect={(coords: { latitude: number; longitude: number; provinceId?: number }) => {
             setSelectedCoords(coords);
             setIsCreateModalOpen(true);
           }}
@@ -206,6 +216,9 @@ const MainLayout: React.FC = () => {
           updatedMemory={updatedMemory}
           deletedMemoryId={deletedMemoryId}
           externalFlyTo={mapFlyTo}
+          externalSelectProvince={selectedProvinceRequest}
+          refreshTrigger={refreshTrigger}
+          onVoteChanged={() => setRefreshTrigger((prev) => prev + 1)}
           onOpenMemoryDetail={(memoryId) =>
             setMemoryDetailState({ isOpen: true, memoryId, shareToken: null })
           }
@@ -227,8 +240,16 @@ const MainLayout: React.FC = () => {
 
         <DestinationLeaderboard
           refreshTrigger={refreshTrigger}
-          onProvinceSelect={(coords) => {
-            setMapFlyTo({ latitude: coords.latitude, longitude: coords.longitude, zoom: 9 });
+          onVoteChanged={() => setRefreshTrigger((prev) => prev + 1)}
+          onProvinceSelect={(target) => {
+            if (target.code) {
+              setSelectedProvinceRequest({
+                code: target.code,
+                latitude: target.latitude,
+                longitude: target.longitude,
+                timestamp: Date.now(),
+              });
+            }
             scrollToMap();
           }}
         />

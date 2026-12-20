@@ -74,12 +74,19 @@ const REGION_COVER_FALLBACK: Record<string, string> = {
 
 export interface DestinationLeaderboardProps {
   refreshTrigger?: number;
-  onProvinceSelect?: (coords: { latitude: number; longitude: number; name: string }) => void;
+  onProvinceSelect?: (coords: {
+    code?: string;
+    latitude: number;
+    longitude: number;
+    name: string;
+  }) => void;
+  onVoteChanged?: () => void;
 }
 
 export const DestinationLeaderboard: React.FC<DestinationLeaderboardProps> = ({
   refreshTrigger = 0,
   onProvinceSelect,
+  onVoteChanged,
 }) => {
   const auth = useOptionalAuth();
   const [liveItems, setLiveItems] = useState<ProvinceLeaderboardItem[] | null>(null);
@@ -131,6 +138,7 @@ export const DestinationLeaderboard: React.FC<DestinationLeaderboardProps> = ({
             )
           : prev
       );
+      onVoteChanged?.();
     } catch (err) {
       console.error("Failed to vote province:", err);
     } finally {
@@ -243,6 +251,7 @@ export const DestinationLeaderboard: React.FC<DestinationLeaderboardProps> = ({
                       type="button"
                       onClick={() =>
                         onProvinceSelect?.({
+                          code: item.code,
                           latitude: item.latitude,
                           longitude: item.longitude,
                           name: item.name,

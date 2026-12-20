@@ -11,7 +11,7 @@ export interface CreateMemoryModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: (createdMemory: Memory) => void;
-  initialCoords?: { latitude: number; longitude: number } | null;
+  initialCoords?: { latitude: number; longitude: number; provinceId?: number } | null;
 }
 
 interface SelectedMediaItem {
@@ -102,12 +102,15 @@ export const CreateMemoryModal: React.FC<CreateMemoryModalProps> = ({
     }
   }, [isOpen, provinces.length]);
 
-  // When initialCoords changes or modal opens with initialCoords, prefill coords
+  // When initialCoords changes or modal opens with initialCoords, prefill coords and optional provinceId
   useEffect(() => {
     if (initialCoords && isOpen) {
       queueMicrotask(() => {
         setLatitude(initialCoords.latitude.toFixed(6));
         setLongitude(initialCoords.longitude.toFixed(6));
+        if (initialCoords.provinceId != null) {
+          setSelectedProvinceId(String(initialCoords.provinceId));
+        }
       });
     }
   }, [initialCoords, isOpen]);

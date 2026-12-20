@@ -2,8 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import type { MemoryMapMarkerResponse } from "../../types";
 
-const { mockGetMapMarkers } = vi.hoisted(() => ({
+const { mockGetMapMarkers, mockGetLeaderboard, mockToggleVote } = vi.hoisted(() => ({
   mockGetMapMarkers: vi.fn(),
+  mockGetLeaderboard: vi.fn(),
+  mockToggleVote: vi.fn(),
 }));
 
 vi.mock("../../services/memoryService", () => ({
@@ -12,10 +14,31 @@ vi.mock("../../services/memoryService", () => ({
   },
 }));
 
+vi.mock("../../services/provinceService", () => ({
+  provinceService: {
+    getLeaderboard: mockGetLeaderboard,
+    toggleVote: mockToggleVote,
+  },
+}));
+
+const mockAuthState = {
+  isAuthenticated: false,
+  user: null as { id: string; email: string; fullName: string; role: string } | null,
+  openAuthModal: vi.fn(),
+};
+
+vi.mock("../../context/AuthContext", () => ({
+  useOptionalAuth: () => mockAuthState,
+}));
+
 vi.mock("../map/MapLibreMap", () => ({
   MapLibreMap: ({
     markers = [],
     onBoundsChange,
+    viewLayer = "markers",
+    provinces = [],
+    selectedProvinceCode = null,
+    onProvinceSelect,
   }: {
     markers?: MemoryMapMarkerResponse[];
     onBoundsChange?: (bounds: {
@@ -24,8 +47,17 @@ vi.mock("../map/MapLibreMap", () => ({
       maxLng: number;
       maxLat: number;
     }) => void;
+    viewLayer?: "markers" | "provinces";
+    provinces?: Array<{ code: string; name?: string; votesCount: number }>;
+    selectedProvinceCode?: string | null;
+    onProvinceSelect?: (code: string) => void;
   }) => (
-    <div data-testid="mock-maplibre">
+    <div
+      data-testid="mock-maplibre"
+      data-view-layer={viewLayer}
+      data-selected-province={selectedProvinceCode ?? ""}
+      data-provinces-count={provinces.length}
+    >
       <button
         type="button"
         onClick={() =>
@@ -38,6 +70,9 @@ vi.mock("../map/MapLibreMap", () => ({
         }
       >
         Trigger Bounds Change
+      </button>
+      <button type="button" onClick={() => onProvinceSelect?.("DA_NANG")}>
+        Select Da Nang Polygon
       </button>
       <ul>
         {markers.map((marker) => (
@@ -66,20 +101,25 @@ const SAMPLE_BACKEND_MARKER: MemoryMapMarkerResponse = {
 describe("MapShowcase", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAuthState.isAuthenticated = false;
+    mockAuthState.user = null;
+    mockGetLeaderboard.mockResolvedValue([]);
   });
 
   afterEach(() => {
     cleanup();
   });
 
-  it("displays merged 34-province names and excludes obsolete merged names in demo markers and SVG mode", async () => {
+  it("removes static SVG mode and displays merged 34-province names on the unified MapLibre showcase", async () => {
     mockGetMapMarkers.mockRejectedValueOnce(new Error("Network offline"));
 
-    const { container } = render(<MapShowcase />);
+    render(<MapShowcase />);
 
     await waitFor(() => {
       expect(mockGetMapMarkers).toHaveBeenCalledTimes(1);
     });
+
+    expect(screen.queryByRole("button", { name: /Bản đồ Nghệ thuật SVG/i })).toBeNull();
 
     const mapLibreContent = screen.getByTestId("mock-maplibre").textContent ?? "";
     expect(mapLibreContent).toContain("Tuyên Quang");
@@ -90,21 +130,82 @@ describe("MapShowcase", () => {
     expect(mapLibreContent).not.toContain("Quảng Nam");
     expect(mapLibreContent).not.toContain("Kiên Giang");
     expect(mapLibreContent).not.toContain("Thừa Thiên Huế");
+  });
 
-    // Switch to SVG mode and check landmark provinces
-    fireEvent.click(screen.getByRole("button", { name: /Bản đồ Nghệ thuật SVG/i }));
+  it("switches to 34-province vote layer, renders 0-vote offline fallback, and selects province card below map", async () => {
+    mockGetMapMarkers.mockRejectedValueOnce(new Error("Offline"));
+    mockGetLeaderboard.mockRejectedValueOnce(new Error("Leaderboard offline"));
 
-    fireEvent.click(screen.getByText("Hà Giang"));
-    expect(screen.getByText("Tuyên Quang")).toBeTruthy();
+    render(<MapShowcase />);
 
-    fireEvent.click(screen.getByText("Đà Nẵng & Hội An"));
-    expect(screen.getByText("Đà Nẵng")).toBeTruthy();
-    expect(container.textContent).not.toContain("Quảng Nam");
+    fireEvent.click(screen.getByRole("button", { name: /Phủ màu 34 Tỉnh/i }));
 
-    fireEvent.click(screen.getByText("Phú Quốc"));
-    expect(screen.getByText("An Giang")).toBeTruthy();
-    expect(container.textContent).not.toContain("Kiên Giang");
-    expect(container.textContent).not.toContain("Thừa Thiên Huế");
+    await waitFor(() => {
+      const mapEl = screen.getByTestId("mock-maplibre");
+      expect(mapEl.getAttribute("data-view-layer")).toBe("provinces");
+      expect(mapEl.getAttribute("data-provinces-count")).toBe("34");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Select Da Nang Polygon" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("mock-maplibre").getAttribute("data-selected-province")).toBe("DA_NANG");
+      expect(screen.getByRole("heading", { name: "Đà Nẵng" })).toBeTruthy();
+      expect(screen.getByText(/^0 lượt vote$/i)).toBeTruthy();
+    });
+  });
+
+  it("allows authenticated user to vote on selected province card, notifies parent sync, and pre-fills provinceId when pinning", async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.user = { id: "u1", email: "a@b.com", fullName: "Traveler", role: "ROLE_USER" };
+    mockGetMapMarkers.mockResolvedValueOnce([]);
+    mockGetLeaderboard.mockResolvedValue([
+      {
+        rank: 1,
+        provinceId: 21,
+        code: "DA_NANG",
+        name: "Đà Nẵng",
+        region: "Trung",
+        latitude: 16.0544,
+        longitude: 108.2022,
+        publicMemoriesCount: 5,
+        votesCount: 12,
+        score: 22,
+        recentMemoriesDelta: 2,
+        votedByCurrentUser: false,
+      },
+    ]);
+    mockToggleVote.mockResolvedValueOnce({
+      provinceId: 21,
+      votesCount: 13,
+      votedByCurrentUser: true,
+    });
+
+    const onVoteChanged = vi.fn();
+    const onLocationSelect = vi.fn();
+
+    render(<MapShowcase onVoteChanged={onVoteChanged} onLocationSelect={onLocationSelect} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Phủ màu 34 Tỉnh/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Đà Nẵng" })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^Vote tỉnh này$/i }));
+
+    await waitFor(() => {
+      expect(mockToggleVote).toHaveBeenCalledWith(21);
+      expect(onVoteChanged).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/^13 lượt vote$/i)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /\+ Ghim kỷ niệm tại tỉnh này/i }));
+    expect(onLocationSelect).toHaveBeenCalledWith({
+      latitude: 16.0544,
+      longitude: 108.2022,
+      provinceId: 21,
+    });
   });
 
   it("updates marker count to 0 when backend initially returns markers and later returns empty array on bounds change", async () => {
@@ -147,27 +248,6 @@ describe("MapShowcase", () => {
     });
 
     expect(screen.getByText("15 địa điểm hiển thị")).toBeTruthy();
-  });
-
-  it("calls onLocationSelect with landmark coordinates instead of alert in SVG mode", async () => {
-    mockGetMapMarkers.mockRejectedValueOnce(new Error("Offline"));
-    const onLocationSelect = vi.fn();
-    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
-
-    render(<MapShowcase onLocationSelect={onLocationSelect} />);
-
-    fireEvent.click(screen.getByRole("button", { name: /Bản đồ Nghệ thuật SVG/i }));
-    fireEvent.click(screen.getByText("Phú Quốc"));
-    fireEvent.click(screen.getByRole("button", { name: /\+ Thêm ảnh tại đây/i }));
-
-    expect(alertSpy).not.toHaveBeenCalled();
-    expect(onLocationSelect).toHaveBeenCalledTimes(1);
-    expect(onLocationSelect).toHaveBeenCalledWith({
-      latitude: expect.any(Number),
-      longitude: expect.any(Number),
-    });
-
-    alertSpy.mockRestore();
   });
 });
 
