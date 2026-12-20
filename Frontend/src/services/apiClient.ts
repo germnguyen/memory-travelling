@@ -43,5 +43,10 @@ export async function apiRequest<T>(
     throw new ApiError(response.status, errorMsg);
   }
 
-  return response.json();
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  const text = await response.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
