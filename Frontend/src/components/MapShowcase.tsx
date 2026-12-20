@@ -253,6 +253,8 @@ type MapMode = "maplibre" | "svg";
 export interface MapShowcaseProps {
   onLocationSelect?: (coords: { latitude: number; longitude: number }) => void;
   newlyCreatedMemory?: Memory | null;
+  updatedMemory?: Memory | null;
+  deletedMemoryId?: string | null;
   externalFlyTo?: { latitude: number; longitude: number; zoom?: number } | null;
   onOpenMemoryDetail?: (memoryId: string) => void;
 }
@@ -260,6 +262,8 @@ export interface MapShowcaseProps {
 export const MapShowcase: React.FC<MapShowcaseProps> = ({
   onLocationSelect,
   newlyCreatedMemory,
+  updatedMemory,
+  deletedMemoryId,
   externalFlyTo,
   onOpenMemoryDetail,
 }) => {
@@ -324,6 +328,49 @@ export const MapShowcase: React.FC<MapShowcaseProps> = ({
       });
     }
   }, [externalFlyTo]);
+
+  // Sync updated memory onto existing marker card
+  useEffect(() => {
+    if (updatedMemory && updatedMemory.location) {
+      queueMicrotask(() => {
+        setMapMarkers((prev) =>
+          prev.map((m) =>
+            m.memoryId === updatedMemory.id
+              ? {
+                  ...m,
+                  title: updatedMemory.title,
+                  visitedAt: updatedMemory.visitedAt,
+                  visibility: updatedMemory.visibility,
+                  provinceName:
+                    updatedMemory.location.provinceName ||
+                    updatedMemory.location.province?.name ||
+                    m.provinceName,
+                }
+              : m
+          )
+        );
+        setActiveVectorMarker((prev) =>
+          prev.memoryId === updatedMemory.id
+            ? {
+                ...prev,
+                title: updatedMemory.title,
+                visitedAt: updatedMemory.visitedAt,
+                visibility: updatedMemory.visibility,
+              }
+            : prev
+        );
+      });
+    }
+  }, [updatedMemory]);
+
+  // Remove deleted memory from map markers
+  useEffect(() => {
+    if (deletedMemoryId) {
+      queueMicrotask(() => {
+        setMapMarkers((prev) => prev.filter((m) => m.memoryId !== deletedMemoryId));
+      });
+    }
+  }, [deletedMemoryId]);
 
   // Load backend markers or fallback with request tracking to avoid race conditions
   const fetchMarkersInBounds = useCallback(async (bbox: BoundingBoxQuery) => {

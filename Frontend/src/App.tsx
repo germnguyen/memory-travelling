@@ -6,25 +6,75 @@ import { Intro } from "./components/Intro";
 import { Navbar } from "./components/Navbar";
 import { Hero } from "./components/Hero";
 import { MapShowcase } from "./components/MapShowcase";
+import { CollectionsSection } from "./components/CollectionsSection";
 import { DestinationLeaderboard } from "./components/DestinationLeaderboard";
 import { Footer } from "./components/Footer";
 import { CreateMemoryModal } from "./components/memory/CreateMemoryModal";
+import { MemoryDetailModal } from "./components/memory/MemoryDetailModal";
+import { AlbumModal } from "./components/album/AlbumModal";
 import type { Memory } from "./types";
 
 const INTRO_STORAGE_KEY = "memory-travelling-intro-seen";
 
+function parseInitialDeepLinks() {
+  if (typeof window === "undefined") {
+    return { memoryId: null, memoryShare: null, albumId: null, albumShare: null };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const memoryShare = params.get("memoryShare");
+  const albumShare = params.get("albumShare");
+  const memoryId = params.get("memory");
+  const albumId = params.get("album");
+  const token = params.get("token");
+
+  return {
+    memoryId,
+    memoryShare: memoryShare || (memoryId ? token : null),
+    albumId,
+    albumShare: albumShare || (albumId ? token : null),
+  };
+}
+
 const MainLayout: React.FC = () => {
+  const initialLinks = parseInitialDeepLinks();
+
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedCoords, setSelectedCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [newlyCreatedMemory, setNewlyCreatedMemory] = useState<Memory | null>(null);
-  const [leaderboardRefreshKey, setLeaderboardRefreshKey] = useState(0);
+  const [updatedMemory, setUpdatedMemory] = useState<Memory | null>(null);
+  const [deletedMemoryId, setDeletedMemoryId] = useState<string | null>(null);
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [mapFlyTo, setMapFlyTo] = useState<{ latitude: number; longitude: number; zoom?: number } | null>(null);
+
+  const [memoryDetailState, setMemoryDetailState] = useState<{
+    isOpen: boolean;
+    memoryId?: string | null;
+    shareToken?: string | null;
+  }>(() => ({
+    isOpen: Boolean(initialLinks.memoryId || initialLinks.memoryShare),
+    memoryId: initialLinks.memoryId,
+    shareToken: initialLinks.memoryShare,
+  }));
+
+  const [albumModalState, setAlbumModalState] = useState<{
+    isOpen: boolean;
+    mode: "create" | "detail";
+    albumId?: string | null;
+    shareToken?: string | null;
+  }>(() => ({
+    isOpen: Boolean(initialLinks.albumId || initialLinks.albumShare),
+    mode: "detail",
+    albumId: initialLinks.albumId,
+    shareToken: initialLinks.albumShare,
+  }));
+
   const [showIntro, setShowIntro] = useState<boolean>(() => {
-    // Force show if URL has ?intro
+    if (initialLinks.memoryId || initialLinks.memoryShare || initialLinks.albumId || initialLinks.albumShare) {
+      return false;
+    }
     if (typeof window !== "undefined" && window.location.search.includes("intro")) {
       return true;
     }
-    // Check session storage
     try {
       return sessionStorage.getItem(INTRO_STORAGE_KEY) !== "1";
     } catch {
@@ -34,7 +84,6 @@ const MainLayout: React.FC = () => {
 
   const pageRef = useRef<HTMLDivElement>(null);
 
-  // Trigger main page reveal animations
   const triggerPageMotion = useCallback(() => {
     const page = pageRef.current;
     if (!page) return;
@@ -77,7 +126,6 @@ const MainLayout: React.FC = () => {
       );
     }
 
-    // Scroll reveal observer for other sections
     const reveals = page.querySelectorAll("[data-reveal]");
     const observer = new IntersectionObserver(
       (entries) => {
@@ -108,7 +156,6 @@ const MainLayout: React.FC = () => {
     reveals.forEach((el) => observer.observe(el));
   }, []);
 
-  // When intro completes
   const handleIntroDone = useCallback(() => {
     setShowIntro(false);
     try {
@@ -116,76 +163,82 @@ const MainLayout: React.FC = () => {
     } catch {
       // Ignore sessionStorage errors
     }
-    // Animate page into view
     triggerPageMotion();
   }, [triggerPageMotion]);
 
-  // Handle replaying intro
   const handleReplayIntro = () => {
     setShowIntro(true);
   };
 
   useEffect(() => {
-    // If intro was already seen, trigger page motion on mount
     if (!showIntro) {
       triggerPageMotion();
     }
   }, [showIntro, triggerPageMotion]);
 
+  const scrollToMap = () => {
+    const mapElem = document.getElementById("map");
+    if (mapElem) {
+      mapElem.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
   return (
     <div ref={pageRef} className="min-h-screen bg-[#f7f7f7] text-[#0a0a0a] selection:bg-[#ff4d1a] selection:text-white">
-      {/* Intro Experience Overlay */}
       {showIntro && <Intro onDone={handleIntroDone} />}
 
-      {/* Floating Pill Navigation */}
       <Navbar
         onReplayIntro={handleReplayIntro}
         onOpenCreateMemoryModal={() => setIsCreateModalOpen(true)}
       />
 
-      {/* Main Content */}
       <main>
-        {/* Hero Section */}
         <Hero
-          onExploreClick={() => {
-            const mapElem = document.getElementById("map");
-            if (mapElem) {
-              mapElem.scrollIntoView({ behavior: "smooth" });
-            }
-          }}
+          onExploreClick={scrollToMap}
           onOpenCreateMemory={() => setIsCreateModalOpen(true)}
         />
 
-        {/* Vietnam Map Showcase */}
         <MapShowcase
           onLocationSelect={(coords: { latitude: number; longitude: number }) => {
             setSelectedCoords(coords);
             setIsCreateModalOpen(true);
           }}
           newlyCreatedMemory={newlyCreatedMemory}
+          updatedMemory={updatedMemory}
+          deletedMemoryId={deletedMemoryId}
           externalFlyTo={mapFlyTo}
+          onOpenMemoryDetail={(memoryId) =>
+            setMemoryDetailState({ isOpen: true, memoryId, shareToken: null })
+          }
         />
 
-        {/* Destination Leaderboard / Voting */}
+        <CollectionsSection
+          refreshTrigger={refreshTrigger}
+          onOpenMemoryDetail={(memoryId) =>
+            setMemoryDetailState({ isOpen: true, memoryId, shareToken: null })
+          }
+          onOpenCreateMemory={() => setIsCreateModalOpen(true)}
+          onOpenAlbumDetail={(albumId) =>
+            setAlbumModalState({ isOpen: true, mode: "detail", albumId, shareToken: null })
+          }
+          onOpenCreateAlbum={() =>
+            setAlbumModalState({ isOpen: true, mode: "create", albumId: null, shareToken: null })
+          }
+        />
+
         <DestinationLeaderboard
-          refreshTrigger={leaderboardRefreshKey}
+          refreshTrigger={refreshTrigger}
           onProvinceSelect={(coords) => {
             setMapFlyTo({ latitude: coords.latitude, longitude: coords.longitude, zoom: 9 });
-            const mapElem = document.getElementById("map");
-            if (mapElem) {
-              mapElem.scrollIntoView({ behavior: "smooth" });
-            }
+            scrollToMap();
           }}
         />
       </main>
 
-      {/* Footer */}
       <Footer />
 
-      {/* Global Auth Modal */}
       <AuthModal />
 
-      {/* Create Memory Modal */}
       <CreateMemoryModal
         isOpen={isCreateModalOpen}
         onClose={() => {
@@ -197,11 +250,42 @@ const MainLayout: React.FC = () => {
           setIsCreateModalOpen(false);
           setSelectedCoords(null);
           setNewlyCreatedMemory(createdMemory);
-          setLeaderboardRefreshKey((prev) => prev + 1);
-          const mapElem = document.getElementById("map");
-          if (mapElem) {
-            mapElem.scrollIntoView({ behavior: "smooth" });
-          }
+          setRefreshTrigger((prev) => prev + 1);
+          scrollToMap();
+        }}
+      />
+
+      <MemoryDetailModal
+        isOpen={memoryDetailState.isOpen}
+        memoryId={memoryDetailState.memoryId}
+        shareToken={memoryDetailState.shareToken}
+        onClose={() => setMemoryDetailState({ isOpen: false, memoryId: null, shareToken: null })}
+        onUpdated={(mem) => {
+          setUpdatedMemory(mem);
+          setRefreshTrigger((prev) => prev + 1);
+        }}
+        onDeleted={(id) => {
+          setDeletedMemoryId(id);
+          setRefreshTrigger((prev) => prev + 1);
+        }}
+        onFlyToLocation={(coords) => {
+          setMapFlyTo({ latitude: coords.latitude, longitude: coords.longitude, zoom: 12 });
+          scrollToMap();
+        }}
+      />
+
+      <AlbumModal
+        isOpen={albumModalState.isOpen}
+        mode={albumModalState.mode}
+        albumId={albumModalState.albumId}
+        shareToken={albumModalState.shareToken}
+        onClose={() =>
+          setAlbumModalState({ isOpen: false, mode: "detail", albumId: null, shareToken: null })
+        }
+        onSuccess={() => setRefreshTrigger((prev) => prev + 1)}
+        onOpenMemoryDetail={(memoryId, shareToken) => {
+          setAlbumModalState({ isOpen: false, mode: "detail", albumId: null, shareToken: null });
+          setMemoryDetailState({ isOpen: true, memoryId, shareToken: shareToken || null });
         }}
       />
     </div>
