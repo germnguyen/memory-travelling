@@ -7,47 +7,52 @@
 
 ## 1. Thông Tin Chung
 * **Dự án**: Memory Travelling (Nền tảng lưu giữ & chia sẻ kỷ niệm du lịch theo bản đồ Việt Nam).
-* **Git Branch**: `feature/foundation-core` (nhánh nền tảng kiến trúc lõi).
+* **Git Branch hiện tại**: `feature/phase5-album-share-leaderboard` (tạo từ `feat/34-provinces-and-map-fix`).
 * **Tech Stack**:
-  * **Frontend**: React 19, TypeScript, Tailwind CSS v4, GSAP, Vite.
-  * **Backend**: Java 21, Spring Boot (v4.1.1), Spring Security, Spring Data JPA, Hibernate Spatial 7.
-  * **Database**: PostgreSQL 16 + PostGIS 3.4 Extension.
-  * **Cache & Storage**: Redis 7 Alpine, MinIO Object Storage (tương thích AWS S3).
-  * **DevOps**: Docker, Docker Compose (Mô hình Hybrid Dev), Multi-stage Dockerfile.
+  * **Frontend**: React 19, TypeScript, Tailwind CSS v4, GSAP, MapLibre GL JS 6, Supercluster, ExifReader, Vite 8.
+  * **Backend**: Java 21, Spring Boot (v4.1.1), Spring Security, Spring Data JPA, Hibernate Spatial 7, Spring Cache + Spring Data Redis.
+  * **Database & Cache & Storage**: PostgreSQL 16 + PostGIS 3.4, Redis 7 Alpine, MinIO Object Storage (tương thích AWS S3).
+  * **DevOps**: Docker, Docker Compose (Mô hình Hybrid Dev).
 
 ---
 
 ## 2. Quy Chuẩn Làm Việc & Quyết Định Kỹ Thuật (Working Conventions)
 1. **Quy chuẩn Git**: Mỗi chức năng lớn (Phase) phát triển trên một branch riêng (`feature/<feature-name>`); mỗi task kỹ thuật được kiểm thử độc lập (TDD) và commit riêng biệt (`git commit` per task).
-2. **Bảo Mật Nghiêm Ngặt Kỷ Niệm Riêng Tư (Strict Ephemeral Pre-signed URLs)**:
-   * Ảnh/video của kỷ niệm `PRIVATE` được lưu trong Private Storage.
-   * Backend sinh Pre-signed GET URL có thời hạn ngắn (15–30 phút) bằng thuật toán HMAC-SHA256 cục bộ (<0.1ms, zero network I/O tới MinIO).
-3. **Master Data 34 Tỉnh/Thành Sau Sáp Nhập & Không Gian Địa Lý (PostGIS Spatial Indexing)**:
-   * Nạp sẵn danh mục 34 tỉnh/thành Việt Nam sau sáp nhập hành chính 2025 kèm toạ độ trung tâm. Tự động liên kết địa danh phục vụ Bảng xếp hạng và thống kê chuẩn xác 100%.
-4. **Pipeline Xử Lý Media Tại Client**:
-   * Trình duyệt tự đọc EXIF GPS từ ảnh để gợi ý điểm ghim tức thì.
-   * Client tự nén ảnh thu nhỏ (thumbnail WebP) qua Canvas trước khi tải lên, server không cần gánh worker FFmpeg nặng.
-5. **Phân Cụm Bản Đồ Nhẹ Tải (Client Clustering with Supercluster)**:
-   * Backend chỉ truy vấn bounding box qua PostGIS GIST index; Frontend chịu trách nhiệm gom cụm marker ở 60 FPS.
-6. **Quy Trình Phát Triển Tối Ưu (Hybrid Dev)**:
-   * *Local Dev*: `docker-compose.dev.yml` chạy ngầm PostgreSQL (PostGIS), Redis, MinIO. Backend Spring Boot và Frontend Vite chạy trực tiếp trên máy host.
+2. **Bảo Mật Nghiêm Ngặt Kỷ Niệm & Album Riêng Tư (Strict Ephemeral Pre-signed URLs)**:
+   * Ảnh/video của kỷ niệm `PRIVATE` lưu trong Private Bucket; Pre-signed GET URL thời hạn ngắn (30 phút) ký cục bộ HMAC-SHA256.
+   * Khi xem Album `PUBLIC` hoặc `UNLISTED` qua `shareToken`, hệ thống tự động lọc bỏ các `Memory` có `visibility == PRIVATE` trừ khi người xem là chính chủ sở hữu.
+3. **Master Data 34 Tỉnh/Thành Sau Sáp Nhập & Tự Động Nhận Diện Tỉnh**:
+   * Nạp sẵn 34 tỉnh/thành sau sáp nhập hành chính 2025 (`ProvinceDataSeeder`).
+   * Khi tạo/cập nhật kỷ niệm mà không chọn `provinceId`, Backend tự động gán tỉnh gần nhất theo khoảng cách Haversine (`ProvinceService.resolveProvince`).
+4. **Chiến Lược Redis Cache Hai Tầng & Graceful Fallback**:
+   * Cache danh mục 34 tỉnh (`provinces::all`, TTL 1h) và thống kê tổng hợp Bảng xếp hạng (`leaderboard::stats`, TTL 5m) trên Redis; tách riêng trạng thái `votedByCurrentUser` theo từng user.
+   * `CacheErrorHandler` đảm bảo ứng dụng fallback an toàn xuống PostgreSQL nếu Redis tạm gián đoạn.
+5. **Pipeline Xử Lý Media Tại Client & Phân Cụm Bản Đồ**:
+   * Trình duyệt đọc EXIF GPS, nén WebP thumbnail, tải trực tiếp lên MinIO qua Pre-signed PUT URL, và gom cụm marker bằng `Supercluster` ở 60 FPS.
+6. **Quy Trình Phát Triển Hybrid Dev**:
+   * `docker-compose.dev.yml` chạy PostgreSQL/PostGIS (`5432`), Redis (`6379`), MinIO (`9000`/`9001`); Backend Spring Boot (`8080`) và Frontend Vite (`5173`) chạy trên máy host.
 
 ---
 
 ## 3. Trạng Thái Hiện Tại (Current Status)
-* **Giai đoạn đã hoàn tất**: **Phase 1 – Phase 4 + Đồng Bộ 34 Tỉnh & Sửa Lỗi MapLibre**
-  * **Phase 1 — Foundation & Core Architecture**: Hạ tầng Hybrid Dev (Postgres/PostGIS, Redis, MinIO), entity lõi, `MinioStorageService`, API client.
-  * **Phase 2 — Authentication & JWT Security**: JWT Token Provider, Spring Security Filter Chain, `/api/v1/auth/{register,login,me}`, `AuthContext` & `AuthModal` trên Frontend.
-  * **Phase 3 — Spatial Queries, Memory API & MapLibre Clustering**: Truy vấn không gian PostGIS bounding-box, Memory CRUD & `/api/v1/memories/map`, bản đồ `MapLibreMap` gom cụm bằng `supercluster`, chống XSS popup & hủy request cũ.
-  * **Phase 4 — Client Media Pipeline & Create Memory Flow**: Đọc EXIF GPS và nén ảnh WebP thumbnail tại client, `CreateMemoryModal` upload trực tiếp lên MinIO, tự động `flyTo` và đồng bộ marker lên bản đồ.
-  * **Cập nhật gần nhất (2026-12-12)**:
-    * *Đồng bộ 34 tỉnh/thành sau sáp nhập*: Chuyển đổi master data từ 63 sang 34 tỉnh/thành tại Backend (`ProvinceDataSeeder`) và đồng bộ tên tỉnh trên Frontend (`MapShowcase`, `DestinationLeaderboard` — `Tuyên Quang`, `TP. Huế`, `Đà Nẵng`, `An Giang`).
-    * *Khắc phục MapLibre & `MapShowcase`*: Cấu hình `setWorkerUrl` cho Vite 8 (`maplibre-gl-worker.mjs?url`), fallback OSM raster khi style lỗi, theo dõi `hasBackendDataRef` để cập nhật `0 địa điểm` đúng khi viewport trống, và nối nút `+ Thêm ảnh tại đây` ở chế độ SVG tới `onLocationSelect`.
+* **Giai đoạn đã hoàn tất**: **Phase 1 – Phase 5**
+  * **Phase 1 — Foundation & Core Architecture**: Hạ tầng Hybrid Dev, entity lõi, `MinioStorageService`, API client.
+  * **Phase 2 — Authentication & JWT Security**: JWT Token Provider, Spring Security Filter Chain, `/api/v1/auth/{register,login,me}`, `AuthContext` & `AuthModal`.
+  * **Phase 3 — Spatial Queries, Memory API & MapLibre Clustering**: Truy vấn không gian PostGIS bounding-box, Memory API, `MapLibreMap` + `supercluster`.
+  * **Phase 4 — Client Media Pipeline & Create Memory Flow**: Đọc EXIF GPS, nén ảnh WebP thumbnail tại client, `CreateMemoryModal` upload trực tiếp MinIO.
+  * **Cập nhật 34 Tỉnh & Sửa Lỗi MapLibre (`feat/34-provinces-and-map-fix`)**: Chuyển đổi 63 → 34 tỉnh/thành sau sáp nhập 2025, cấu hình `setWorkerUrl` cho Vite 8 và style fallback.
+  * **Phase 5 — Album, Chia Sẻ (`shareToken`), Bảng Xếp Hạng 34 Tỉnh & Redis Cache (`feature/phase5-album-share-leaderboard`)**:
+    * [x] Kích hoạt Redis Cache (`CacheConfig`), `ProvinceVote` entity/repository, `ProvinceController` (`/api/v1/provinces`, `/leaderboard`, `/{id}/vote`), tự động gán tỉnh gần nhất.
+    * [x] Mở rộng `MemoryController` & `MemoryServiceImpl` (`/me`, `/shared/{shareToken}`, `PUT`, `POST /share-token/rotate`, `DELETE` kèm gỡ khỏi album).
+    * [x] Triển khai `Album` `shareToken`, `MemoryMapper`, `AlbumService`, `AlbumController` (`/api/v1/albums/**`) bảo vệ chống rò rỉ memory `PRIVATE` trong album chia sẻ.
+    * [x] Kết nối `DestinationLeaderboard` với dữ liệu thực 34 tỉnh + nút `Xem đủ 34 tỉnh/thành` + Vote + bay thẳng tới tỉnh trên bản đồ; thêm bộ chọn 34 tỉnh vào `CreateMemoryModal`.
+    * [x] Xây dựng `#memories` (`CollectionsSection`), `MemoryDetailModal`, `AlbumModal` và hỗ trợ mở link chia sẻ trực tiếp qua URL (`?memoryShare=`, `?albumShare=`).
+    * [x] Kiểm thử tích hợp End-to-End (PostgreSQL/PostGIS + Redis + MinIO + Spring Boot + Vite + Browser Verification).
 
 ---
 
-## 4. Kế Hoạch Đầu Việc Tiếp Theo (Next Steps)
-* **Chức năng tiếp theo**: **Phase 5 — Album, Chia Sẻ & Bảng Xếp Hạng Thực Tế**
-  * [ ] Kết nối `DestinationLeaderboard` với dữ liệu thống kê thực từ Backend theo 34 tỉnh/thành.
-  * [ ] Triển khai tính năng tạo Album, chia sẻ kỷ niệm qua `shareToken` (`UNLISTED`/`PUBLIC`).
-  * [ ] Kiểm thử tích hợp End-to-End (Backend + Frontend + MinIO + PostGIS).
+## 4. Kế Hoạch Đầu Việc Tiếp Theo (Phase 6)
+* **Chức năng mở rộng tiếp theo đề xuất (`Phase 6 — Hành Trình Polyline, Hồ Sơ 34 Tỉnh & Đóng Gói Production`)**:
+  * [ ] **Lộ trình chuyến đi (Trip / Itinerary Polyline)**: Nối các điểm kỷ niệm trong cùng một Album theo thứ tự thời gian (`visitedAt`) thành đường nối hành trình trên bản đồ `MapLibreMap`.
+  * [ ] **Hồ sơ cá nhân & Bản đồ 34 tỉnh đã đi qua (Travel Passport)**: Trang/modal hồ sơ người dùng thống kê số tỉnh/thành đã check-in (X/34 tỉnh), tỷ lệ hoàn thành 3 miền Bắc–Trung–Nam.
+  * [ ] **Đóng gói Production (Multi-stage Docker & Nginx)**: Tạo `Dockerfile` cho Backend (JRE 21 Alpine), `Dockerfile` + `nginx.conf` cho Frontend, và `docker-compose.prod.yml` (kèm GitHub Actions CI/CD).

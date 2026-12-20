@@ -163,8 +163,7 @@ const MainLayout: React.FC = () => {
     } catch {
       // Ignore sessionStorage errors
     }
-    triggerPageMotion();
-  }, [triggerPageMotion]);
+  }, []);
 
   const handleReplayIntro = () => {
     setShowIntro(true);
