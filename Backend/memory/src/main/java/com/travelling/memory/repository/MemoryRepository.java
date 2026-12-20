@@ -16,7 +16,10 @@ import java.util.UUID;
 @Repository
 public interface MemoryRepository extends JpaRepository<Memory, UUID> {
     List<Memory> findByUserId(UUID userId);
-    List<Memory> findByUserIdOrderByVisitedAtDescCreatedAtDesc(UUID userId);
+
+    @Query("SELECT m FROM Memory m JOIN FETCH m.location l LEFT JOIN FETCH l.province WHERE m.user.id = :userId ORDER BY m.visitedAt DESC, m.createdAt DESC")
+    List<Memory> findByUserIdWithLocationOrderByVisitedAtDesc(@Param("userId") UUID userId);
+
     List<Memory> findByVisibility(Visibility visibility);
     List<Memory> findByLocationId(UUID locationId);
     Optional<Memory> findByShareToken(String shareToken);

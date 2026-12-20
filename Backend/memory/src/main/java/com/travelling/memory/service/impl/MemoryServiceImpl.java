@@ -5,6 +5,7 @@ import com.travelling.memory.dto.memory.*;
 import com.travelling.memory.dto.memory.MemoryDetailResponse.MediaResponse;
 import com.travelling.memory.dto.memory.MemoryDetailResponse.LocationResponse;
 import com.travelling.memory.exception.ResourceNotFoundException;
+import com.travelling.memory.repository.AlbumRepository;
 import com.travelling.memory.repository.LocationRepository;
 import com.travelling.memory.repository.MemoryRepository;
 import com.travelling.memory.repository.UserRepository;
@@ -35,6 +36,7 @@ public class MemoryServiceImpl implements MemoryService {
 
     private final MemoryRepository memoryRepository;
     private final LocationRepository locationRepository;
+    private final AlbumRepository albumRepository;
     private final UserRepository userRepository;
     private final StorageService storageService;
     private final ProvinceService provinceService;
@@ -203,6 +205,107 @@ public class MemoryServiceImpl implements MemoryService {
         }
 
         return mapToDetailResponse(memory);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public MemoryDetailResponse getMemoryByShareToken(String shareToken, UUID currentUserIdOrNull) {
+        Memory memory = memoryRepository.findByShareToken(shareToken)
+                .orElseThrow(() -> new ResourceNotFoundException("Memory not found for share token"));
+
+        boolean isOwner = currentUserIdOrNull != null && memory.getUser().getId().equals(currentUserIdOrNull);
+        if (memory.getVisibility() == Visibility.PRIVATE && !isOwner) {
+            throw new AccessDeniedException("Access denied: memory is private");
+        }
+
+        return mapToDetailResponse(memory);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<MemoryDetailResponse> getMyMemories(UUID userId) {
+        List<Memory> memories = memoryRepository.findByUserIdWithLocationOrderByVisitedAtDesc(userId);
+        return memories.stream()
+                .map(this::mapToDetailResponse)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public MemoryDetailResponse updateMemory(UUID memoryId, UUID userId, UpdateMemoryRequest request) {
+        Memory memory = findOwnedMemory(memoryId, userId);
+        Visibility previousVisibility = memory.getVisibility();
+
+        Location location = memory.getLocation();
+        Province province = provinceService.resolveProvince(
+                request.getProvinceId(),
+                request.getLatitude(),
+                request.getLongitude()
+        );
+        location.setName(request.getLocationName());
+        location.setProvince(province);
+        location.setDistrict(request.getDistrict());
+        location.setCommune(request.getCommune());
+        location.setCoordinates(geometryFactory.createPoint(new Coordinate(request.getLongitude(), request.getLatitude())));
+        locationRepository.save(location);
+
+        memory.setTitle(request.getTitle());
+        memory.setDescription(request.getDescription());
+        memory.setVisitedAt(request.getVisitedAt());
+        memory.setVisibility(request.getVisibility());
+
+        if (request.getVisibility() == Visibility.UNLISTED) {
+            if (memory.getShareToken() == null || memory.getShareToken().isBlank()) {
+                memory.setShareToken(generateShareToken());
+            }
+        } else if (request.getVisibility() == Visibility.PRIVATE) {
+            memory.setShareToken(null);
+        }
+
+        Memory saved = memoryRepository.save(memory);
+        if (previousVisibility == Visibility.PUBLIC || saved.getVisibility() == Visibility.PUBLIC) {
+            provinceService.evictLeaderboardCache();
+        }
+        return mapToDetailResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public MemoryDetailResponse rotateShareToken(UUID memoryId, UUID userId) {
+        Memory memory = findOwnedMemory(memoryId, userId);
+        if (memory.getVisibility() == Visibility.PRIVATE) {
+            memory.setVisibility(Visibility.UNLISTED);
+        }
+        memory.setShareToken(generateShareToken());
+        Memory saved = memoryRepository.save(memory);
+        return mapToDetailResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public void deleteMemory(UUID memoryId, UUID userId) {
+        Memory memory = findOwnedMemory(memoryId, userId);
+        boolean wasPublic = memory.getVisibility() == Visibility.PUBLIC;
+
+        albumRepository.detachMemoryFromAllAlbums(memoryId);
+        memoryRepository.findById(memoryId).ifPresent(memoryRepository::delete);
+
+        if (wasPublic) {
+            provinceService.evictLeaderboardCache();
+        }
+    }
+
+    private Memory findOwnedMemory(UUID memoryId, UUID userId) {
+        Memory memory = memoryRepository.findById(memoryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Memory not found with id: " + memoryId));
+        if (!memory.getUser().getId().equals(userId)) {
+            throw new AccessDeniedException("Access denied: you do not own this memory");
+        }
+        return memory;
+    }
+
+    private static String generateShareToken() {
+        return UUID.randomUUID().toString().replace("-", "");
     }
 
     private MemoryDetailResponse mapToDetailResponse(Memory memory) {

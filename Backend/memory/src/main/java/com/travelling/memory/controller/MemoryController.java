@@ -3,6 +3,7 @@ package com.travelling.memory.controller;
 import com.travelling.memory.dto.memory.CreateMemoryRequest;
 import com.travelling.memory.dto.memory.MemoryDetailResponse;
 import com.travelling.memory.dto.memory.MemoryMapMarkerResponse;
+import com.travelling.memory.dto.memory.UpdateMemoryRequest;
 import com.travelling.memory.exception.UnauthorizedException;
 import com.travelling.memory.repository.UserRepository;
 import com.travelling.memory.security.SecurityUtils;
@@ -56,6 +57,24 @@ public class MemoryController {
         return ResponseEntity.ok(markers);
     }
 
+    @GetMapping("/me")
+    public ResponseEntity<List<MemoryDetailResponse>> getMyMemories(Authentication authentication) {
+        UUID userId = SecurityUtils.extractUserId(authentication, userRepository);
+        if (userId == null) {
+            throw new UnauthorizedException("User is not authenticated");
+        }
+        return ResponseEntity.ok(memoryService.getMyMemories(userId));
+    }
+
+    @GetMapping("/shared/{shareToken}")
+    public ResponseEntity<MemoryDetailResponse> getMemoryByShareToken(
+            @PathVariable String shareToken,
+            Authentication authentication
+    ) {
+        UUID userId = SecurityUtils.extractUserId(authentication, userRepository);
+        return ResponseEntity.ok(memoryService.getMemoryByShareToken(shareToken, userId));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<MemoryDetailResponse> getMemoryById(
             @PathVariable UUID id,
@@ -65,5 +84,43 @@ public class MemoryController {
         UUID userId = SecurityUtils.extractUserId(authentication, userRepository);
         MemoryDetailResponse response = memoryService.getMemoryById(id, userId, shareToken);
         return ResponseEntity.ok(response);
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<MemoryDetailResponse> updateMemory(
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateMemoryRequest request,
+            Authentication authentication
+    ) {
+        UUID userId = SecurityUtils.extractUserId(authentication, userRepository);
+        if (userId == null) {
+            throw new UnauthorizedException("User is not authenticated");
+        }
+        return ResponseEntity.ok(memoryService.updateMemory(id, userId, request));
+    }
+
+    @PostMapping("/{id}/share-token/rotate")
+    public ResponseEntity<MemoryDetailResponse> rotateShareToken(
+            @PathVariable UUID id,
+            Authentication authentication
+    ) {
+        UUID userId = SecurityUtils.extractUserId(authentication, userRepository);
+        if (userId == null) {
+            throw new UnauthorizedException("User is not authenticated");
+        }
+        return ResponseEntity.ok(memoryService.rotateShareToken(id, userId));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteMemory(
+            @PathVariable UUID id,
+            Authentication authentication
+    ) {
+        UUID userId = SecurityUtils.extractUserId(authentication, userRepository);
+        if (userId == null) {
+            throw new UnauthorizedException("User is not authenticated");
+        }
+        memoryService.deleteMemory(id, userId);
+        return ResponseEntity.noContent().build();
     }
 }
