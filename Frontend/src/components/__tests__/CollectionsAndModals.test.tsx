@@ -250,4 +250,55 @@ describe("Phase 5 CollectionsSection, MemoryDetailModal & AlbumModal", () => {
       expect(onSuccess).toHaveBeenCalled();
     });
   });
+
+  it("CollectionsSection displays personal Travel Passport across 34 provinces in My Memories tab", async () => {
+    mockGetPublicAlbums.mockResolvedValue([]);
+    mockGetMyAlbums.mockResolvedValue([]);
+    mockGetMyMemories.mockResolvedValue([
+      SAMPLE_MEMORY,
+      {
+        ...SAMPLE_MEMORY,
+        id: "mem-dup-sonla",
+        title: "Chiều Tà Xùa",
+        visibility: "PUBLIC" as const,
+      },
+      {
+        ...SAMPLE_MEMORY,
+        id: "mem-danang",
+        title: "Cầu Rồng ban đêm",
+        visibility: "PRIVATE" as const,
+        location: {
+          id: "loc-21",
+          name: "Cầu Rồng",
+          provinceId: 21,
+          provinceName: "Đà Nẵng",
+          latitude: 16.0611,
+          longitude: 108.2278,
+        },
+      },
+    ]);
+
+    render(
+      <CollectionsSection
+        onOpenMemoryDetail={vi.fn()}
+        onOpenCreateMemory={vi.fn()}
+        onOpenAlbumDetail={vi.fn()}
+        onOpenCreateAlbum={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Kỷ niệm của tôi/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Hộ chiếu Du lịch Việt Nam/i)).toBeTruthy();
+      expect(screen.getByText(/2 \/ 34 Tỉnh\/Thành/i)).toBeTruthy();
+      expect(screen.getByText(/Miền Bắc: 1\/15/i)).toBeTruthy();
+      expect(screen.getByText(/Miền Trung: 1\/11/i)).toBeTruthy();
+      expect(screen.getByText(/Miền Nam: 0\/8/i)).toBeTruthy();
+    });
+
+    // Filtering displayed cards to PUBLIC keeps total visited passport intact (includes private Đà Nẵng visit)
+    fireEvent.click(screen.getByRole("button", { name: /^Công khai$/i }));
+    expect(screen.getByText(/2 \/ 34 Tỉnh\/Thành/i)).toBeTruthy();
+  });
 });

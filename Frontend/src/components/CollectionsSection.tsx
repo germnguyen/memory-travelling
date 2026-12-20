@@ -2,7 +2,53 @@ import React, { useEffect, useState } from "react";
 import { albumService } from "../services/albumService";
 import { memoryService } from "../services/memoryService";
 import { useOptionalAuth } from "../context/AuthContext";
+import { CANONICAL_34_PROVINCES, type CanonicalProvinceMeta } from "../data/vietnam34ProvincesGeoJson";
 import type { AlbumSummary, Memory, Visibility } from "../types";
+
+function computeVisitedProvinceStats(memories: Memory[]) {
+  const byCodeMap = new Map(CANONICAL_34_PROVINCES.map((p) => [p.code, p]));
+  const byIdMap = new Map(CANONICAL_34_PROVINCES.map((p) => [p.id, p]));
+  const byNameMap = new Map(CANONICAL_34_PROVINCES.map((p) => [p.name.trim().toLowerCase(), p]));
+
+  const totalByRegion: Record<"Bắc" | "Trung" | "Nam", number> = { Bắc: 0, Trung: 0, Nam: 0 };
+  CANONICAL_34_PROVINCES.forEach((p) => {
+    totalByRegion[p.region] += 1;
+  });
+
+  const visitedMap = new Map<string, CanonicalProvinceMeta>();
+  memories.forEach((memory) => {
+    const loc = memory.location;
+    if (!loc) return;
+
+    const match =
+      (loc.province?.code && byCodeMap.get(loc.province.code)) ||
+      (loc.provinceId != null && byIdMap.get(loc.provinceId)) ||
+      (loc.province?.id != null && byIdMap.get(loc.province.id)) ||
+      byNameMap.get((loc.provinceName || loc.province?.name || "").trim().toLowerCase());
+
+    if (match && !visitedMap.has(match.code)) {
+      visitedMap.set(match.code, match);
+    }
+  });
+
+  const visitedByRegion: Record<"Bắc" | "Trung" | "Nam", number> = { Bắc: 0, Trung: 0, Nam: 0 };
+  const visitedNames: string[] = [];
+  visitedMap.forEach((province) => {
+    visitedByRegion[province.region] += 1;
+    visitedNames.push(province.name);
+  });
+
+  return {
+    totalVisited: visitedMap.size,
+    totalProvinces: CANONICAL_34_PROVINCES.length,
+    byRegion: {
+      Bắc: { visited: visitedByRegion["Bắc"], total: totalByRegion["Bắc"] },
+      Trung: { visited: visitedByRegion["Trung"], total: totalByRegion["Trung"] },
+      Nam: { visited: visitedByRegion["Nam"], total: totalByRegion["Nam"] },
+    },
+    visitedNames,
+  };
+}
 
 export interface CollectionsSectionProps {
   refreshTrigger?: number;
@@ -78,6 +124,7 @@ export const CollectionsSection: React.FC<CollectionsSectionProps> = ({
 
   const effectiveMyAlbums = isAuthenticated ? myAlbums : [];
   const effectiveMyMemories = isAuthenticated ? myMemories : [];
+  const passportStats = computeVisitedProvinceStats(effectiveMyMemories);
 
   const mergedAlbums = [
     ...effectiveMyAlbums,
@@ -261,55 +308,124 @@ export const CollectionsSection: React.FC<CollectionsSectionProps> = ({
             Đăng nhập ngay
           </button>
         </div>
-      ) : filteredMemories.length > 0 ? (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredMemories.map((memory) => {
-            const badge = VISIBILITY_BADGE[memory.visibility];
-            const thumb =
-              memory.mediaList?.[0]?.thumbnailDownloadUrl ||
-              memory.mediaList?.[0]?.downloadUrl ||
-              FALLBACK_COVER;
-            const provinceLabel =
-              memory.location?.provinceName || memory.location?.province?.name || memory.location?.name;
-
-            return (
-              <button
-                key={memory.id}
-                type="button"
-                onClick={() => onOpenMemoryDetail(memory.id)}
-                className="group text-left rounded-3xl bg-white border border-black/10 overflow-hidden shadow-sm hover:shadow-lg transition-all flex flex-col"
-              >
-                <div className="relative aspect-[16/10] w-full bg-neutral-100 overflow-hidden">
-                  <img
-                    src={thumb}
-                    alt={memory.title}
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                  <span
-                    className={`absolute top-3 left-3 rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${badge.className}`}
-                  >
-                    {badge.label}
-                  </span>
-                </div>
-                <div className="p-5">
-                  <h3 className="text-base font-black text-neutral-900 group-hover:text-[#ff4d1a] transition line-clamp-1">
-                    {memory.title}
-                  </h3>
-                  <p className="mt-1 text-xs text-neutral-500 truncate">
-                    📍 {memory.location?.name} · {provinceLabel}
-                  </p>
-                  <p className="mt-2 text-[11px] text-neutral-400">Ngày thăm: {memory.visitedAt}</p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
       ) : (
-        <div className="rounded-3xl border border-dashed border-neutral-300 bg-white/80 p-10 text-center">
-          <p className="text-base font-bold text-neutral-800">Không có kỷ niệm nào phù hợp bộ lọc</p>
-          <p className="mt-1 text-xs text-neutral-500">
-            Thử chọn bộ lọc khác hoặc ghim thêm khoảnh khắc mới trên bản đồ Việt Nam.
-          </p>
+        <div className="space-y-6">
+          {/* Personal Travel Passport Banner */}
+          <div className="rounded-3xl bg-white border border-black/10 p-5 sm:p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm sm:text-base font-black text-neutral-900">
+                  🛂 Hộ chiếu Du lịch Việt Nam
+                </h3>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  Tổng hợp từ toàn bộ kỷ niệm cá nhân của bạn (kể cả riêng tư) trên 34 tỉnh/thành.
+                </p>
+              </div>
+              <span className="inline-flex items-center rounded-full bg-[#ff4d1a]/10 px-3.5 py-1 text-xs sm:text-sm font-black text-[#ff4d1a] tabular-nums">
+                {passportStats.totalVisited} / {passportStats.totalProvinces} Tỉnh/Thành
+              </span>
+            </div>
+
+            <div className="mt-4 h-2.5 w-full rounded-full bg-neutral-100 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#ff4d1a] to-amber-500 transition-all duration-500"
+                style={{
+                  width: `${
+                    passportStats.totalProvinces > 0
+                      ? Math.min(
+                          100,
+                          Math.round((passportStats.totalVisited / passportStats.totalProvinces) * 100)
+                        )
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-neutral-700">
+                <span className="rounded-full bg-neutral-100 px-3 py-1">
+                  Miền Bắc: {passportStats.byRegion["Bắc"].visited}/{passportStats.byRegion["Bắc"].total}
+                </span>
+                <span className="rounded-full bg-neutral-100 px-3 py-1">
+                  Miền Trung: {passportStats.byRegion["Trung"].visited}/{passportStats.byRegion["Trung"].total}
+                </span>
+                <span className="rounded-full bg-neutral-100 px-3 py-1">
+                  Miền Nam: {passportStats.byRegion["Nam"].visited}/{passportStats.byRegion["Nam"].total}
+                </span>
+              </div>
+
+              {passportStats.visitedNames.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {passportStats.visitedNames.slice(0, 6).map((provinceName) => (
+                    <span
+                      key={provinceName}
+                      className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700"
+                    >
+                      {provinceName}
+                    </span>
+                  ))}
+                  {passportStats.visitedNames.length > 6 && (
+                    <span className="text-[11px] text-neutral-400 font-medium">
+                      +{passportStats.visitedNames.length - 6} tỉnh khác
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {filteredMemories.length > 0 ? (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredMemories.map((memory) => {
+                const badge = VISIBILITY_BADGE[memory.visibility];
+                const thumb =
+                  memory.mediaList?.[0]?.thumbnailDownloadUrl ||
+                  memory.mediaList?.[0]?.downloadUrl ||
+                  FALLBACK_COVER;
+                const provinceLabel =
+                  memory.location?.provinceName || memory.location?.province?.name || memory.location?.name;
+
+                return (
+                  <button
+                    key={memory.id}
+                    type="button"
+                    onClick={() => onOpenMemoryDetail(memory.id)}
+                    className="group text-left rounded-3xl bg-white border border-black/10 overflow-hidden shadow-sm hover:shadow-lg transition-all flex flex-col"
+                  >
+                    <div className="relative aspect-[16/10] w-full bg-neutral-100 overflow-hidden">
+                      <img
+                        src={thumb}
+                        alt={memory.title}
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                      <span
+                        className={`absolute top-3 left-3 rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${badge.className}`}
+                      >
+                        {badge.label}
+                      </span>
+                    </div>
+                    <div className="p-5">
+                      <h3 className="text-base font-black text-neutral-900 group-hover:text-[#ff4d1a] transition line-clamp-1">
+                        {memory.title}
+                      </h3>
+                      <p className="mt-1 text-xs text-neutral-500 truncate">
+                        📍 {memory.location?.name} · {provinceLabel}
+                      </p>
+                      <p className="mt-2 text-[11px] text-neutral-400">Ngày thăm: {memory.visitedAt}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-3xl border border-dashed border-neutral-300 bg-white/80 p-10 text-center">
+              <p className="text-base font-bold text-neutral-800">Không có kỷ niệm nào phù hợp bộ lọc</p>
+              <p className="mt-1 text-xs text-neutral-500">
+                Thử chọn bộ lọc khác hoặc ghim thêm khoảnh khắc mới trên bản đồ Việt Nam.
+              </p>
+            </div>
+          )}
         </div>
       )}
     </section>
