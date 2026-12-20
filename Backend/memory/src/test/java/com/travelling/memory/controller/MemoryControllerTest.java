@@ -1,6 +1,7 @@
 package com.travelling.memory.controller;
 
 import com.travelling.memory.domain.*;
+import com.travelling.memory.repository.AlbumRepository;
 import com.travelling.memory.repository.LocationRepository;
 import com.travelling.memory.repository.MemoryRepository;
 import com.travelling.memory.repository.ProvinceRepository;
@@ -25,8 +26,10 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -49,6 +52,9 @@ class MemoryControllerTest {
 
     @Autowired
     private ProvinceRepository provinceRepository;
+
+    @Autowired
+    private AlbumRepository albumRepository;
 
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
@@ -402,6 +408,109 @@ class MemoryControllerTest {
     @DisplayName("GET /api/v1/memories/{id} should return 404 Not Found when memory does not exist")
     void shouldReturnNotFoundForNonExistentMemory() throws Exception {
         mockMvc.perform(get("/api/v1/memories/{id}", UUID.randomUUID()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/memories/me should require authentication and return owner memories")
+    void shouldReturnMyMemoriesWhenAuthenticatedAnd401WhenAnonymous() throws Exception {
+        mockMvc.perform(get("/api/v1/memories/me"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/v1/memories/me")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[*].id", containsInAnyOrder(
+                        danangPublicMemory.getId().toString(),
+                        danangPrivateMemoryUserA.getId().toString(),
+                        unlistedMemoryUserA.getId().toString()
+                )));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/memories/shared/{shareToken} should return UNLISTED memory and 404 on unknown token")
+    void shouldGetMemoryByShareToken() throws Exception {
+        mockMvc.perform(get("/api/v1/memories/shared/{shareToken}", "unlistedSecretToken123"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id", is(unlistedMemoryUserA.getId().toString())))
+                .andExpect(jsonPath("$.title", is("Kỷ niệm Unlisted User A")))
+                .andExpect(jsonPath("$.mediaList[0].downloadUrl", containsString("localhost:9000")));
+
+        mockMvc.perform(get("/api/v1/memories/shared/{shareToken}", "nonexistent_token_999"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("PUT /api/v1/memories/{id} should allow owner to update and forbid other users")
+    void shouldUpdateMemoryForOwnerAndForbidOthers() throws Exception {
+        String updateJson = """
+                {
+                    "title": "Ngắm Cầu Rồng về đêm (Updated)",
+                    "description": "Cập nhật trải nghiệm tuyệt vời",
+                    "visitedAt": "2026-07-16",
+                    "visibility": "UNLISTED",
+                    "locationName": "Cầu Rồng Sông Hàn",
+                    "latitude": 16.0611,
+                    "longitude": 108.2270,
+                    "provinceId": %d
+                }
+                """.formatted(danangProvince.getId());
+
+        mockMvc.perform(put("/api/v1/memories/{id}", danangPublicMemory.getId())
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateJson))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/api/v1/memories/{id}", danangPublicMemory.getId())
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title", is("Ngắm Cầu Rồng về đêm (Updated)")))
+                .andExpect(jsonPath("$.visibility", is("UNLISTED")))
+                .andExpect(jsonPath("$.shareToken", not(emptyOrNullString())))
+                .andExpect(jsonPath("$.location.name", is("Cầu Rồng Sông Hàn")));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/memories/{id}/share-token/rotate should rotate token and invalidate old token")
+    void shouldRotateShareTokenForOwner() throws Exception {
+        mockMvc.perform(post("/api/v1/memories/{id}/share-token/rotate", unlistedMemoryUserA.getId())
+                        .header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/memories/{id}/share-token/rotate", unlistedMemoryUserA.getId())
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.visibility", is("UNLISTED")))
+                .andExpect(jsonPath("$.shareToken", not(is("unlistedSecretToken123"))));
+
+        mockMvc.perform(get("/api/v1/memories/shared/{shareToken}", "unlistedSecretToken123"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("DELETE /api/v1/memories/{id} should detach from albums, delete for owner, and forbid others")
+    void shouldDeleteMemoryAndDetachFromAlbums() throws Exception {
+        Album album = Album.builder()
+                .user(userA)
+                .title("Album Đà Nẵng")
+                .visibility(Visibility.PUBLIC)
+                .build();
+        album.getMemories().add(danangPublicMemory);
+        albumRepository.saveAndFlush(album);
+
+        mockMvc.perform(delete("/api/v1/memories/{id}", danangPublicMemory.getId())
+                        .header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/v1/memories/{id}", danangPublicMemory.getId())
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/v1/memories/{id}", danangPublicMemory.getId()))
                 .andExpect(status().isNotFound());
     }
 }

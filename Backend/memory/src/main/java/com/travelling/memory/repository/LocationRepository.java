@@ -3,6 +3,7 @@ package com.travelling.memory.repository;
 import com.travelling.memory.domain.Location;
 import org.locationtech.jts.geom.Geometry;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -22,4 +23,8 @@ public interface LocationRepository extends JpaRepository<Location, UUID> {
 
     @Query("SELECT l FROM Location l LEFT JOIN FETCH l.province WHERE l.id IN :ids")
     List<Location> findAllByIdInWithProvince(@Param("ids") java.util.Collection<UUID> ids);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "UPDATE locations SET province_id = :newProvinceId WHERE province_id = :oldProvinceId", nativeQuery = true)
+    int reassignProvince(@Param("oldProvinceId") Integer oldProvinceId, @Param("newProvinceId") Integer newProvinceId);
 }

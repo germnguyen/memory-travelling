@@ -15,6 +15,8 @@ export interface Location {
   id: string;
   name: string;
   province?: Province;
+  provinceId?: number;
+  provinceName?: string;
   district?: string;
   commune?: string;
   latitude: number;
@@ -27,6 +29,7 @@ export interface MediaItem {
   storageKey: string;
   thumbnailKey?: string;
   downloadUrl?: string;
+  thumbnailDownloadUrl?: string;
   fileSize: number;
   width?: number;
   height?: number;
@@ -55,8 +58,59 @@ export interface Album {
   description?: string;
   coverImageUrl?: string;
   visibility: Visibility;
+  shareToken?: string;
   memories?: Memory[];
   createdAt: string;
+}
+
+export interface AlbumSummary {
+  id: string;
+  userId: string;
+  ownerName?: string;
+  title: string;
+  description?: string;
+  coverImageUrl?: string;
+  visibility: Visibility;
+  shareToken?: string;
+  memoryCount: number;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AlbumDetail {
+  id: string;
+  userId: string;
+  ownerName?: string;
+  title: string;
+  description?: string;
+  coverImageUrl?: string;
+  visibility: Visibility;
+  shareToken?: string;
+  memories: Memory[];
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface ProvinceLeaderboardItem {
+  rank: number;
+  provinceId: number;
+  code: string;
+  name: string;
+  region: string;
+  latitude: number;
+  longitude: number;
+  publicMemoriesCount: number;
+  votesCount: number;
+  score: number;
+  recentMemoriesDelta: number;
+  votedByCurrentUser: boolean;
+  coverImageUrl?: string;
+}
+
+export interface ProvinceVoteResponse {
+  provinceId: number;
+  votesCount: number;
+  votedByCurrentUser: boolean;
 }
 
 export interface PresignedUploadRequest {
