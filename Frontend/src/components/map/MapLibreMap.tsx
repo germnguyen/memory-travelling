@@ -71,12 +71,12 @@ export interface MapLibreMapProps {
   onProvinceSelect?: (provinceCode: string) => void;
 }
 
-// Vietnam Center and Bounds (covering mainland + Hoang Sa & Truong Sa archipelagos)
-const VIETNAM_CENTER: [number, number] = [107.8, 15.8];
-const VIETNAM_ZOOM = 5.0;
+// Vietnam Center and Bounds (wide enough for 16:9 desktop canvases to fit Lũng Cú -> Cà Mau + islands)
+const VIETNAM_CENTER: [number, number] = [108.0, 16.0];
+const VIETNAM_ZOOM = 4.0;
 const VIETNAM_MAX_BOUNDS: [[number, number], [number, number]] = [
-  [95.0, 6.0],
-  [118.0, 25.0],
+  [88.0, 3.0],
+  [126.0, 28.0],
 ];
 
 const CARTO_POSITRON_STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
@@ -332,7 +332,7 @@ export const MapLibreMap: React.FC<MapLibreMapProps> = ({
       style: CARTO_POSITRON_STYLE,
       center: VIETNAM_CENTER,
       zoom: VIETNAM_ZOOM,
-      minZoom: 4.2,
+      minZoom: 3.5,
       maxZoom: 18,
       maxBounds: VIETNAM_MAX_BOUNDS,
       attributionControl: { compact: true },

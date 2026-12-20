@@ -7,7 +7,7 @@
 
 ## 1. Thông Tin Chung
 * **Dự án**: Memory Travelling (Nền tảng lưu giữ & chia sẻ kỷ niệm du lịch theo bản đồ Việt Nam).
-* **Git Branch hiện tại**: `feature/phase5-album-share-leaderboard` (tạo từ `feat/34-provinces-and-map-fix`).
+* **Git Branch hiện tại**: `feature/maplibre-34-provinces-layer` (tạo từ `feature/phase5-album-share-leaderboard`).
 * **Tech Stack**:
   * **Frontend**: React 19, TypeScript, Tailwind CSS v4, GSAP, MapLibre GL JS 6, Supercluster, ExifReader, Vite 8.
   * **Backend**: Java 21, Spring Boot (v4.1.1), Spring Security, Spring Data JPA, Hibernate Spatial 7, Spring Cache + Spring Data Redis.
@@ -48,11 +48,16 @@
     * [x] Kết nối `DestinationLeaderboard` với dữ liệu thực 34 tỉnh + nút `Xem đủ 34 tỉnh/thành` + Vote + bay thẳng tới tỉnh trên bản đồ; thêm bộ chọn 34 tỉnh vào `CreateMemoryModal`.
     * [x] Xây dựng `#memories` (`CollectionsSection`), `MemoryDetailModal`, `AlbumModal` và hỗ trợ mở link chia sẻ trực tiếp qua URL (`?memoryShare=`, `?albumShare=`).
     * [x] Kiểm thử tích hợp End-to-End (PostgreSQL/PostGIS + Redis + MinIO + Spring Boot + Vite + Browser Verification).
+  * **Bản đồ MapLibre Hợp Nhất & Phủ Màu Vote 34 Tỉnh (`feature/maplibre-34-provinces-layer`)**:
+    * [x] Sinh bộ dữ liệu ranh giới 34 tỉnh/thành sau sáp nhập 2025 đã tối giản hóa (`scripts/build-34-provinces-geojson.py`, `Frontend/src/data/vietnam34ProvincesGeoJson.ts`, ~115 KB) khớp mã tỉnh Backend `ProvinceDataSeeder`.
+    * [x] Nâng cấp `MapLibreMap.tsx` với 2 layer trên cùng 1 bản đồ WebGL (`📍 Điểm kỷ niệm` và `🗺️ Phủ màu 34 Tỉnh (Vote)`), tự động tái đăng ký GeoJSON source/layer trên `style.load`, giữ ưu tiên `isPinMode`, và hiển thị label/marker tương tác **Quần đảo Hoàng Sa (Đà Nẵng)** & **Quần đảo Trường Sa (Khánh Hòa)** ở cả 2 chế độ.
+    * [x] Loại bỏ hoàn toàn bản đồ SVG tĩnh cũ và các số liệu mock, chuyển card chi tiết xuống dưới bản đồ full-width trong `MapShowcase.tsx` (hỗ trợ Vote trực tiếp, `+ Ghim kỷ niệm tại tỉnh này` kèm `provinceId`, `📍 Xem điểm ghim tại đây`) và đồng bộ hai chiều với `DestinationLeaderboard` qua `App.tsx`.
+    * [x] Bổ sung banner **Hộ chiếu Du lịch Việt Nam** cá nhân (`X / 34 Tỉnh/Thành`, Bắc `/15` · Trung `/11` · Nam `/8`) vào tab **Kỷ niệm của tôi** (`CollectionsSection.tsx`), tách bạch trải nghiệm cá nhân khỏi thống kê cộng đồng trên bản đồ.
 
 ---
 
 ## 4. Kế Hoạch Đầu Việc Tiếp Theo (Phase 6)
-* **Chức năng mở rộng tiếp theo đề xuất (`Phase 6 — Hành Trình Polyline, Hồ Sơ 34 Tỉnh & Đóng Gói Production`)**:
+* **Chức năng mở rộng tiếp theo đề xuất (`Phase 6 — Hành Trình Polyline & Đóng Gói Production`)**:
   * [ ] **Lộ trình chuyến đi (Trip / Itinerary Polyline)**: Nối các điểm kỷ niệm trong cùng một Album theo thứ tự thời gian (`visitedAt`) thành đường nối hành trình trên bản đồ `MapLibreMap`.
-  * [ ] **Hồ sơ cá nhân & Bản đồ 34 tỉnh đã đi qua (Travel Passport)**: Trang/modal hồ sơ người dùng thống kê số tỉnh/thành đã check-in (X/34 tỉnh), tỷ lệ hoàn thành 3 miền Bắc–Trung–Nam.
+  * [ ] **Nâng cấp Travel Passport Map cá nhân**: Mở rộng trang/modal hồ sơ cá nhân tô màu riêng 34 tỉnh người dùng đã đặt chân tới.
   * [ ] **Đóng gói Production (Multi-stage Docker & Nginx)**: Tạo `Dockerfile` cho Backend (JRE 21 Alpine), `Dockerfile` + `nginx.conf` cho Frontend, và `docker-compose.prod.yml` (kèm GitHub Actions CI/CD).

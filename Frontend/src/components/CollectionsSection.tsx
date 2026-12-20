@@ -20,11 +20,12 @@ function computeVisitedProvinceStats(memories: Memory[]) {
     const loc = memory.location;
     if (!loc) return;
 
+    const provinceNameKey = (loc.provinceName || loc.province?.name || "").trim().toLowerCase();
     const match =
       (loc.province?.code && byCodeMap.get(loc.province.code)) ||
+      (provinceNameKey ? byNameMap.get(provinceNameKey) : undefined) ||
       (loc.provinceId != null && byIdMap.get(loc.provinceId)) ||
-      (loc.province?.id != null && byIdMap.get(loc.province.id)) ||
-      byNameMap.get((loc.provinceName || loc.province?.name || "").trim().toLowerCase());
+      (loc.province?.id != null && byIdMap.get(loc.province.id));
 
     if (match && !visitedMap.has(match.code)) {
       visitedMap.set(match.code, match);

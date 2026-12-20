@@ -255,7 +255,15 @@ describe("Phase 5 CollectionsSection, MemoryDetailModal & AlbumModal", () => {
     mockGetPublicAlbums.mockResolvedValue([]);
     mockGetMyAlbums.mockResolvedValue([]);
     mockGetMyMemories.mockResolvedValue([
-      SAMPLE_MEMORY,
+      {
+        ...SAMPLE_MEMORY,
+        // Real DB ID for Sơn La after 63->34 migration may differ from static index (e.g. 9 = Lạng Sơn in static list)
+        location: {
+          ...SAMPLE_MEMORY.location,
+          provinceId: 9,
+          provinceName: "Sơn La",
+        },
+      },
       {
         ...SAMPLE_MEMORY,
         id: "mem-dup-sonla",
@@ -270,7 +278,7 @@ describe("Phase 5 CollectionsSection, MemoryDetailModal & AlbumModal", () => {
         location: {
           id: "loc-21",
           name: "Cầu Rồng",
-          provinceId: 21,
+          provinceId: 32,
           provinceName: "Đà Nẵng",
           latitude: 16.0611,
           longitude: 108.2278,
@@ -295,6 +303,9 @@ describe("Phase 5 CollectionsSection, MemoryDetailModal & AlbumModal", () => {
       expect(screen.getByText(/Miền Bắc: 1\/15/i)).toBeTruthy();
       expect(screen.getByText(/Miền Trung: 1\/11/i)).toBeTruthy();
       expect(screen.getByText(/Miền Nam: 0\/8/i)).toBeTruthy();
+      expect(screen.getByText("Sơn La")).toBeTruthy();
+      expect(screen.getByText("Đà Nẵng")).toBeTruthy();
+      expect(screen.queryByText("Lạng Sơn")).toBeNull();
     });
 
     // Filtering displayed cards to PUBLIC keeps total visited passport intact (includes private Đà Nẵng visit)
